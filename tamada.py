@@ -1,21 +1,29 @@
-"""Стартовая точка входа для консольного приложения."""
+"""Запуск ИИ-тамады из консоли."""
 
 import argparse
 from pathlib import Path
 
 
-def main(argv: list[str] | None = None) -> int:
-    """Прочитать явно указанный файл события и проверить, что он не пуст."""
+def check_event(text):
+    """Проверить, что описание праздника не пустое."""
+    if not text.strip():
+        raise ValueError("Описание события пустое.")
+    return "Описание принято. Сборка сценария пока не подключена."
+
+
+def main(argv=None):
+    """Прочитать файл события и показать результат проверки."""
     parser = argparse.ArgumentParser(description="ИИ-тамада: стартовая версия.")
     parser.add_argument("--event", required=True, type=Path, help="Текст события в UTF-8")
     args = parser.parse_args(argv)
     try:
-        event = args.event.read_text(encoding="utf-8").strip()
+        text = args.event.read_text(encoding="utf-8")
     except (OSError, UnicodeError):
         parser.error("Не удалось прочитать файл события в кодировке UTF-8.")
-    if not event:
-        parser.error("Описание события пустое.")
-    print("Описание прочитано. Сборка сценария пока не реализована.")
+    try:
+        print(check_event(text))
+    except ValueError as error:
+        parser.error(str(error))
     return 0
 
 
