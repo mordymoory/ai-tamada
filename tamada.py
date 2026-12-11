@@ -1,29 +1,32 @@
-"""Запуск ИИ-тамады из консоли."""
+"""Консольный запуск ИИ-тамады."""
 
 import argparse
 from pathlib import Path
+import sys
 
-
-def check_event(text):
-    """Проверить, что описание праздника не пустое."""
-    if not text.strip():
-        raise ValueError("Описание события пустое.")
-    return "Описание принято. Сборка сценария пока не подключена."
+from event_analysis import analyze_event, check_event
+from event_reporting import log_analysis
 
 
 def main(argv=None):
-    """Прочитать файл события и показать результат проверки."""
-    parser = argparse.ArgumentParser(description="ИИ-тамада: стартовая версия.")
-    parser.add_argument("--event", required=True, type=Path, help="Текст события в UTF-8")
+    parser = argparse.ArgumentParser(description="ИИ-тамада: разбор описания праздника.")
+    parser.add_argument("--event", required=True, type=Path, help="Описание в UTF-8")
     args = parser.parse_args(argv)
     try:
-        text = args.event.read_text(encoding="utf-8")
+        text = args.event.read_text(encoding="utf-8-sig")
     except (OSError, UnicodeError):
-        parser.error("Не удалось прочитать файл события в кодировке UTF-8.")
+        parser.error("Не удалось прочитать описание события в кодировке UTF-8.")
     try:
-        print(check_event(text))
+        result = analyze_event(text)
     except ValueError as error:
         parser.error(str(error))
+    try:
+        log_analysis(text, result)
+    except OSError:
+        print("Локальный журнал недоступен.", file=sys.stderr)
+    print(result.message)
+    if result.status == "ready" and result.constraints:
+        print("Ограничения: " + "; ".join(result.constraints))
     return 0
 
 
