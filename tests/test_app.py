@@ -19,7 +19,7 @@ class StreamlitAnalysisTest(unittest.TestCase):
             with patch.dict("os.environ", {"GIGACHAT_TOKEN":""}), patch(
                 "event_reporting.log_analysis", autospec=True
             ):
-                event_reporting.log_analysis.side_effect = lambda text, result: captured_log_analysis(text, result, path=log)
+                event_reporting.log_analysis.side_effect = lambda text, result, **kwargs: captured_log_analysis(text, result, path=log, **kwargs)
                 app = AppTest.from_file(str(ROOT / "app.py"), default_timeout=10).run()
                 app.text_area[0].set_value("Свадьба на 60 минут. Без алкоголя.")
                 app.button[0].click().run()

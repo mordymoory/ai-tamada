@@ -1,5 +1,7 @@
 """Главный экран ИИ-тамады."""
 
+from uuid import uuid4
+
 import streamlit as st
 
 from event_analysis import analyze_event
@@ -16,7 +18,7 @@ if st.button("Проверить описание"):
         st.warning(str(error))
     else:
         try:
-            log_analysis(event, result)
+            log_analysis(event, result, run_id=uuid4().hex)
         except OSError:
             st.caption("Локальный журнал недоступен.")
         if result.status == "ready":

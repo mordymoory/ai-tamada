@@ -5,7 +5,9 @@ import http.client
 import json
 import os
 from pathlib import Path
+from queue import Empty, Queue
 import re
+from threading import BoundedSemaphore, Thread
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 CONFIG = Path(__file__).with_name("config.json")
@@ -15,7 +17,11 @@ DURATION = re.compile(
     r"(?:\s+(\d{1,3})\s*(?:минут\w*|мин\.?)\b)?"
     r"|(\d{1,4})\s*(?:минут\w*|мин\.?)\b)", re.I
 )
-LIMIT = re.compile(r"(?:\b(?:без|нельзя|не использовать|не предлагать)\s+[^.!?;\n]+)", re.I)
+LIMIT = re.compile(
+    r'(?:\b(?:без|кроме|не использовать|не предлагать|нельзя)\s+[^.!?;\n,]+'
+    r'|(?:^|(?<=[.!?;\n,]))\s*[^.!?;\n,]{1,100}?\b(?:не будет|нет|запрещено)\b[^.!?;\n,]*)',
+    re.I,
+)
 
 
 @dataclass(frozen=True)
@@ -70,6 +76,38 @@ def complete(messages, *, token, settings):
 
 
 MODEL_ERRORS = (OSError, ValueError, KeyError, TypeError, IndexError, http.client.HTTPException)
+MODEL_SLOTS = BoundedSemaphore(4)
+
+
+def complete_with_deadline(messages, *, token, settings, client=complete):
+    """Bound the caller's wait even when DNS or a slow response stalls urllib."""
+    seconds = min(15, max(0.01, float(settings["timeout_sec"])))
+    if not MODEL_SLOTS.acquire(blocking=False):
+        raise TimeoutError("Model busy")
+    result = Queue(maxsize=1)
+
+    def call():
+        try:
+            result.put((True, client(messages, token=token, settings=settings)))
+        except Exception as error:
+            result.put((False, error))
+        finally:
+            MODEL_SLOTS.release()
+
+    try:
+        Thread(target=call, daemon=True).start()
+    except RuntimeError as error:
+        MODEL_SLOTS.release()
+        raise OSError("Model worker could not start") from error
+    try:
+        ok, value = result.get(timeout=seconds)
+    except Empty as error:
+        raise TimeoutError("Model deadline reached") from error
+    if not ok:
+        raise value
+    if not isinstance(value, str):
+        raise ValueError("Invalid model content")
+    return value
 
 
 def analyze_event(text, *, settings=None, token=None, client=complete):
@@ -99,7 +137,7 @@ def analyze_event(text, *, settings=None, token=None, client=complete):
             {"role": "user", "content": text},
         ]
         try:
-            raw = client(messages, token=token, settings=settings).strip()
+            raw = complete_with_deadline(messages, token=token, settings=settings, client=client).strip()
             raw = re.sub(r"^\x60{3}(?:json)?\s*|\s*\x60{3}$", "", raw, flags=re.I)
             body = json.loads(raw)
             kind, limits = body["event_type"], body["constraints"]

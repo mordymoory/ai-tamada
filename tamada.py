@@ -3,6 +3,7 @@
 import argparse
 from pathlib import Path
 import sys
+from uuid import uuid4
 
 from event_analysis import analyze_event, check_event
 from event_reporting import log_analysis
@@ -21,7 +22,7 @@ def main(argv=None):
     except ValueError as error:
         parser.error(str(error))
     try:
-        log_analysis(text, result)
+        log_analysis(text, result, run_id=uuid4().hex)
     except OSError:
         print("Локальный журнал недоступен.", file=sys.stderr)
     print(result.message)

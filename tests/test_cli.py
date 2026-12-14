@@ -4,6 +4,7 @@ import contextlib
 import io
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 from tamada import main
@@ -12,7 +13,7 @@ from tamada import main
 class StartCommandTest(unittest.TestCase):
     def test_reads_example(self):
         path = Path(__file__).resolve().parents[1] / "examples" / "event.txt"
-        with contextlib.redirect_stdout(io.StringIO()):
+        with contextlib.redirect_stdout(io.StringIO()), patch("tamada.log_analysis", autospec=True):
             self.assertEqual(main(["--event", str(path)]), 0)
 
     def test_reports_missing_file(self):
