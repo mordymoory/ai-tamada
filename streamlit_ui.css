@@ -1,9 +1,10 @@
-/* Сценарий ведущего: тёплая бумага, чернильный фон и лавандовый акцент. */
+/* Сценарий ведущего: тёмная сцена, чернильный фон и лавандовый акцент. */
 .stApp {
-    --cue-ink: #241b30;
-    --cue-ink-muted: #5b5065;
-    --cue-accent: #7544c6;
-    --cue-line: #d7cedc;
+    --cue-ink: #f5effa;
+    --cue-ink-muted: #c4b4d2;
+    --cue-accent: #bc9af4;
+    --cue-line: #59496a;
+    --cue-surface: #21192b;
     --cue-serif: Georgia, "Times New Roman", serif;
 }
 
@@ -59,6 +60,17 @@
     line-height: 1.5;
 }
 .st-key-event_form button { min-height: 2.875rem; padding-inline: 1.15rem; }
+/* На светлой лавандовой кнопке тёмный текст читается лучше белого. */
+.st-key-event_form [data-testid="stBaseButton-primaryFormSubmit"] {
+    color: #20162c;
+    background-color: var(--cue-accent);
+    border-color: var(--cue-accent);
+}
+.st-key-event_form [data-testid="stBaseButton-primaryFormSubmit"]:hover {
+    color: #20162c;
+    background-color: #d6b7ff;
+    border-color: #d6b7ff;
+}
 .st-key-event_form button:focus-visible,
 .st-key-event_form textarea:focus-visible,
 .cue-list summary:focus-visible {
@@ -69,15 +81,15 @@
 .cue-time-panel {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    background: #eee5fa;
+    background: #30243e;
     border-radius: 1rem;
     margin: .25rem 0 .75rem;
     color: var(--cue-ink);
 }
 .cue-time-panel > div { padding: clamp(.85rem, 3vw, 1.4rem); }
-.cue-time-panel > div + div { border-inline-start: 1px solid #d5c6e8; }
+.cue-time-panel > div + div { border-inline-start: 1px solid #59496a; }
 .cue-time-panel dt {
-    color: #544263;
+    color: #dbcbe8;
     font-weight: 650;
     font-size: .9rem;
     line-height: 1.25;
@@ -89,7 +101,7 @@
 }
 .cue-time-panel dd small { font: 600 .85rem sans-serif; }
 
-.cue-list { list-style: none; padding: 0 !important; margin: 0 0 .7rem !important; }
+.cue-list { list-style: none; padding: 0 !important; margin: 0 0 .7rem !important; background: var(--cue-surface); }
 .cue-list li { margin: 0 !important; border-top: 1px solid var(--cue-line); }
 .cue-list li:last-child { border-bottom: 1px solid var(--cue-line); }
 .cue-list details { margin: 0; color: var(--cue-ink); }
@@ -106,7 +118,7 @@
 }
 .cue-list summary::-webkit-details-marker { display: none; }
 .cue-list .cue-n {
-    color: #654192;
+    color: #d6b7ff;
     font: 400 1.35rem/1 var(--cue-serif);
     font-variant-numeric: tabular-nums;
 }
@@ -135,7 +147,7 @@
     color: var(--cue-ink-muted);
 }
 @media (hover: hover) {
-    .cue-list summary:hover { background: #f0e9f8; }
+    .cue-list summary:hover { background: #322641; }
 }
 @media (max-width: 600px) {
     .cue-hero-art { display: none; }
