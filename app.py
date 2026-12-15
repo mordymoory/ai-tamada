@@ -1,20 +1,29 @@
-"""Основной экран ИИ-тамады."""
+"""Главный экран ИИ-тамады."""
+
+from uuid import uuid4
 
 import streamlit as st
 
-from tamada import check_event
+from event_analysis import analyze_event
+from event_reporting import log_analysis
 
 st.title("ИИ-тамада")
-st.write("Опишите праздник, сколько времени есть и что важно учесть.")
-event = st.text_area(
-    "Описание праздника",
-    placeholder="День рождения на 90 минут. Будут дети. Без алкоголя.",
-)
+st.write("Опишите праздник, укажите длительность и ограничения.")
+event = st.text_area("Описание праздника", placeholder="День рождения на 90 минут. Без активных игр.")
 
 if st.button("Проверить описание"):
     try:
-        message = check_event(event)
+        result = analyze_event(event)
     except ValueError as error:
         st.warning(str(error))
     else:
-        st.info(message)
+        try:
+            log_analysis(event, result, run_id=uuid4().hex)
+        except OSError:
+            st.caption("Локальный журнал недоступен.")
+        if result.status == "ready":
+            st.success(result.message)
+            if result.constraints:
+                st.write("Ограничения: " + "; ".join(result.constraints))
+        else:
+            st.warning(result.message)
