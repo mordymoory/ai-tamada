@@ -3,12 +3,11 @@
 from dataclasses import asdict
 from datetime import datetime, timezone
 import json
-import os
 from pathlib import Path
 import re
 from threading import Lock
 
-from event_analysis import MODEL_ERRORS, complete, complete_with_deadline, load_config
+from event_analysis import MODEL_ERRORS, complete, complete_with_deadline, get_gigachat_token, load_config
 
 LOG = Path(__file__).with_name("output") / "ai_log.jsonl"
 _LOG_LOCK = Lock()
@@ -40,7 +39,7 @@ def append_record(kind, *, source, path=LOG, token=None, **fields):
     if source not in SOURCES:
         raise ValueError("Invalid source")
     path = Path(path)
-    secrets = sorted({s for s in (token, os.environ.get("GIGACHAT_TOKEN")) if s},
+    secrets = sorted({s for s in (token, get_gigachat_token()) if s},
                      key=len, reverse=True)
     record = {"time": datetime.now(timezone.utc).isoformat(),
               "kind": kind, "source": source, **fields}
@@ -76,7 +75,7 @@ def summarize(*, planned_minutes, actual_minutes, block_count, token=None,
         "duration": f"По плану {planned_minutes} мин., в сценарии {actual_minutes} мин.",
         "blocks": f"Блоков в сценарии: {block_count}.",
     }
-    token = os.environ.get("GIGACHAT_TOKEN", "") if token is None else token
+    token = get_gigachat_token() if token is None else token
     order = list(facts)
     source = "fallback"
     if token:

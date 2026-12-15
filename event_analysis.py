@@ -10,7 +10,10 @@ import re
 from threading import BoundedSemaphore, Thread
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
+from dotenv import dotenv_values
+
 CONFIG = Path(__file__).with_name("config.json")
+ENV_FILE = Path(__file__).with_name(".env")
 API = "https://api.giga.chat/v1/chat/completions"
 DURATION = re.compile(
     r"(?<![\w.,+\-])(?:(\d{1,4})\s*(?:час(?:а|ов)?|ч\.?)\b"
@@ -36,6 +39,18 @@ class EventAnalysis:
 
 def load_config(path=CONFIG):
     return json.loads(Path(path).read_text(encoding="utf-8-sig"))
+
+
+def get_gigachat_token():
+    """Взять токен из окружения или из .env в корне проекта."""
+    token = os.environ.get("GIGACHAT_TOKEN")
+    if token is not None:
+        return token.strip()
+    try:
+        # Не загружаем прочие переменные из файла в окружение процесса.
+        return (dotenv_values(ENV_FILE, interpolate=False).get("GIGACHAT_TOKEN") or "").strip()
+    except (OSError, UnicodeError):
+        return ""
 
 
 def normalize(text):
@@ -115,7 +130,7 @@ def analyze_event(text, *, settings=None, token=None, client=complete):
     if not text:
         raise ValueError("Описание события пустое.")
     settings = load_config() if settings is None else settings
-    token = os.environ.get("GIGACHAT_TOKEN", "") if token is None else token
+    token = get_gigachat_token() if token is None else token
     normalized = normalize(text)
     if any(contains(normalized, word) for word in settings["forbidden_words"]):
         return EventAnalysis("refused", None, None, (), "refused",
