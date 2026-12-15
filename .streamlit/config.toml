@@ -1,7 +1,23 @@
+[server]
+enableStaticServing = true
+
 [theme]
 base = "dark"
 primaryColor = "#BC9AF4"
 backgroundColor = "#17121E"
 secondaryBackgroundColor = "#21192B"
 textColor = "#F5EFFA"
-font = "sans serif"
+font = "Inter, sans-serif"
+headingFont = "'Playfair Display', Georgia, serif"
+
+[[theme.fontFaces]]
+family = "Inter"
+url = "app/static/Inter.ttf"
+style = "normal"
+weight = "100 900"
+
+[[theme.fontFaces]]
+family = "Playfair Display"
+url = "app/static/PlayfairDisplay.ttf"
+style = "normal"
+weight = "400 900"
