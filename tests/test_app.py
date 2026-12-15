@@ -24,7 +24,7 @@ class StreamlitAnalysisTest(unittest.TestCase):
                 app.text_area[0].set_value("Свадьба на 60 минут. Без алкоголя.")
                 app.button[0].click().run()
                 self.assertFalse(app.exception)
-                self.assertIn("60 мин.", app.success[0].value)
+                self.assertTrue(any("По плану: **60 мин.**" in text.value for text in app.markdown))
                 app.text_area[0].set_value("Свадьба. Без алкоголя.")
                 app.button[0].click().run()
                 self.assertFalse(app.exception)
