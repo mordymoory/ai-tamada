@@ -1,6 +1,7 @@
 """Форма и предварительный просмотр сценария в Streamlit."""
 
 from html import escape
+from inspect import signature
 from pathlib import Path
 from uuid import uuid4
 
@@ -17,19 +18,46 @@ HERO = """
 <section class="cue-hero">
   <h1>ИИ-тамада</h1>
   <p>Соберите сценарий праздника и проверьте, на сколько минут он рассчитан.</p>
-  <svg class="cue-hero-art" viewBox="0 0 400 246" fill="none" aria-hidden="true">
-    <g transform="translate(78 30) rotate(-12 152 96)">
-      <rect x="4" y="7" width="237" height="155" rx="14" fill="#bb98ee"/>
-      <path d="M22 37h201M22 130h201" stroke="#38204a" stroke-dasharray="3 7"/>
-      <path d="M24 99h25l12-30 14 53 12-29h118" stroke="#38204a" stroke-width="3"/>
-    </g>
-    <g transform="translate(174 113) rotate(12 100 48)">
-      <path d="M16 0h175a14 14 0 0 1 14 14v16a16 16 0 0 0 0 32v16a14 14 0 0 1-14 14H16A14 14 0 0 1 2 78V62a16 16 0 0 0 0-32V14A14 14 0 0 1 16 0Z" fill="#f3bf98"/>
-      <path d="M153 9v74" stroke="#573550" stroke-dasharray="3 5"/>
-      <path d="M38 31h74M38 48h51M38 65h64" stroke="#573550" stroke-width="3"/>
-    </g>
-  </svg>
+  <div class="cue-hero-art" aria-hidden="true">
+    <svg class="cue-ticket cue-ticket-back" viewBox="0 0 400 246" fill="none">
+      <g transform="translate(78 30) rotate(-12 152 96)">
+        <rect x="4" y="7" width="237" height="155" rx="14" fill="#c5dcff"/>
+        <path d="M22 37h201M22 130h201" stroke="#174478" stroke-dasharray="3 7"/>
+        <path d="M24 99h25l12-30 14 53 12-29h118" stroke="#174478" stroke-width="3"/>
+      </g>
+    </svg>
+    <svg class="cue-ticket cue-ticket-front" viewBox="0 0 400 246" fill="none">
+      <g transform="translate(174 113) rotate(12 100 48)">
+        <path d="M16 0h175a14 14 0 0 1 14 14v16a16 16 0 0 0 0 32v16a14 14 0 0 1-14 14H16A14 14 0 0 1 2 78V62a16 16 0 0 0 0-32V14A14 14 0 0 1 16 0Z" fill="#ffc0c4"/>
+        <path d="M153 9v74" stroke="#8c2535" stroke-dasharray="3 5"/>
+        <path d="M38 31h74M38 48h51M38 65h64" stroke="#8c2535" stroke-width="3"/>
+      </g>
+    </svg>
+  </div>
 </section>
+"""
+HERO_TILT = """
+<script>
+(() => {
+  const hero = document.querySelector(".cue-hero");
+  if (!hero || hero.dataset.tiltReady) return;
+  hero.dataset.tiltReady = "true";
+
+  const motion = matchMedia("(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)");
+  hero.addEventListener("pointermove", (event) => {
+    if (!motion.matches || event.pointerType === "touch") return;
+    const bounds = hero.getBoundingClientRect();
+    const x = (event.clientX - bounds.left) / bounds.width - 0.5;
+    const y = (event.clientY - bounds.top) / bounds.height - 0.5;
+    hero.style.setProperty("--cue-tilt-x", `${-y * 22}deg`);
+    hero.style.setProperty("--cue-tilt-y", `${x * 28}deg`);
+  });
+  hero.addEventListener("pointerleave", () => {
+    hero.style.removeProperty("--cue-tilt-x");
+    hero.style.removeProperty("--cue-tilt-y");
+  });
+})();
+</script>
 """
 
 
@@ -112,6 +140,8 @@ def main():
     st.set_page_config(page_title="ИИ-тамада")
     st.markdown(f"<style>{STYLESHEET.read_text(encoding='utf-8')}</style>", unsafe_allow_html=True)
     st.markdown(HERO, unsafe_allow_html=True)
+    if "unsafe_allow_javascript" in signature(st.html).parameters:
+        st.html(HERO_TILT, unsafe_allow_javascript=True, width="content")
     st.header("Опишите праздник")
     st.caption("Укажите тип события, длительность и ограничения.")
     with st.form("event_form"):

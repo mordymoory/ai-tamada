@@ -1,12 +1,19 @@
-/* Сценарий ведущего: тёмная сцена, чернильный фон и лавандовый акцент. */
+/* Светлая тема с красными и синими акцентами. */
 .stApp {
-    --cue-ink: #f5effa;
-    --cue-ink-muted: #c4b4d2;
-    --cue-accent: #bc9af4;
-    --cue-line: #59496a;
-    --cue-surface: #21192b;
-    --cue-serif: "Playfair Display", Georgia, serif;
-    --cue-sans: Inter, sans-serif;
+    --cue-ink: #172538;
+    --cue-ink-muted: #47566b;
+    --cue-accent: #174aa5;
+    --cue-line: #d8e1ed;
+    --cue-surface: #ffffff;
+    --cue-gradient: linear-gradient(110deg, #b91c32, #343951 53%, #1248a7);
+    --cue-sans: Arial, sans-serif;
+    background: linear-gradient(110deg, #f398a2, #ffffff 49%, #83b3fa) fixed;
+}
+
+.stApp [data-testid="stAppViewContainer"],
+.stApp [data-testid="stHeader"],
+.stApp [data-testid="stMain"] {
+    background: transparent;
 }
 
 [data-testid="stMainBlockContainer"] {
@@ -22,8 +29,8 @@
     padding: clamp(1.5rem, 5vw, 3.25rem);
     margin-bottom: .85rem;
     border-radius: 1.125rem;
-    color: #fff9f0;
-    background: #2a1c38;
+    color: #ffffff;
+    background: var(--cue-gradient);
 }
 
 .stApp .cue-hero h1 {
@@ -31,15 +38,15 @@
     z-index: 1;
     margin: 0;
     padding: 0;
-    font: 400 clamp(2.75rem, 6.5vw, 5rem)/1.04 var(--cue-serif);
+    font: 400 clamp(2.75rem, 6.5vw, 5rem)/1.04 var(--cue-sans);
     letter-spacing: -.035em;
-    color: #fff9f0;
+    color: #ffffff;
 }
 
 .stApp .cue-hero p {
     position: relative;
     z-index: 1;
-    color: #e7d8f6;
+    color: #ffffff;
     margin: .85rem 0 0;
     max-width: 29ch;
     font-size: clamp(1.05rem, 2.4vw, 1.3rem);
@@ -52,8 +59,37 @@
     width: clamp(13rem, 36vw, 25rem);
     right: 0;
     bottom: -1.3rem;
-    height: auto;
+    aspect-ratio: 400 / 246;
+    perspective: 32rem;
     pointer-events: none;
+}
+
+.cue-ticket {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+    filter: drop-shadow(0 .55rem .55rem #111c344d);
+    transform: translateZ(var(--cue-ticket-depth));
+}
+
+.cue-ticket-back { --cue-ticket-depth: -1rem; }
+.cue-ticket-front { --cue-ticket-depth: 1.65rem; }
+
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+    .cue-ticket {
+        transform: rotateX(var(--cue-tilt-x, var(--cue-hover-x, 0deg)))
+                   rotateY(var(--cue-tilt-y, var(--cue-hover-y, 0deg)))
+                   translateZ(var(--cue-ticket-depth));
+        transition: transform 320ms ease-out;
+    }
+
+    .cue-hero:hover .cue-ticket {
+        --cue-hover-x: 6deg;
+        --cue-hover-y: -9deg;
+        transition-duration: 110ms;
+    }
 }
 
 .st-key-event_form [data-testid="stTextArea"] textarea {
@@ -61,24 +97,20 @@
     line-height: 1.5;
 }
 .st-key-event_form button { min-height: 2.875rem; padding-inline: 1.15rem; }
-/* На светлой лавандовой кнопке тёмный текст читается лучше белого. */
 .st-key-event_form [data-testid="stBaseButton-primaryFormSubmit"] {
-    color: #20162c;
-    background-color: var(--cue-accent);
-    border-color: var(--cue-accent);
+    color: #ffffff;
+    background: var(--cue-gradient);
+    border-color: transparent;
 }
-/* Наведение только для устройств с указателем; системную настройку движения уважаем. */
 @media (hover: hover) and (pointer: fine) {
     .st-key-event_form [data-testid="stBaseButton-primaryFormSubmit"]:enabled:hover {
-        color: #20162c;
-        background-color: #d6b7ff;
-        border-color: #d6b7ff;
+        color: #ffffff;
+        border-color: transparent;
     }
 }
 @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
     .st-key-event_form [data-testid="stBaseButton-primaryFormSubmit"]:enabled {
-        transition: transform 140ms cubic-bezier(.2, .75, .3, 1),
-                    background-color 140ms ease-out, border-color 140ms ease-out;
+        transition: transform 140ms cubic-bezier(.2, .75, .3, 1);
     }
     .st-key-event_form [data-testid="stBaseButton-primaryFormSubmit"]:enabled:hover {
         transform: translateY(-2px);
@@ -102,15 +134,15 @@
 .cue-time-panel {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    background: #30243e;
+    background: linear-gradient(110deg, #fff1f1, #ffffff 48%, #edf4ff);
     border-radius: 1rem;
     margin: .25rem 0 .75rem;
     color: var(--cue-ink);
 }
 .cue-time-panel > div { padding: clamp(.85rem, 3vw, 1.4rem); }
-.cue-time-panel > div + div { border-inline-start: 1px solid #59496a; }
+.cue-time-panel > div + div { border-inline-start: 1px solid #d8e1ed; }
 .cue-time-panel dt {
-    color: #dbcbe8;
+    color: var(--cue-ink-muted);
     font-weight: 650;
     font-size: .9rem;
     line-height: 1.25;
@@ -139,7 +171,7 @@
 }
 .cue-list summary::-webkit-details-marker { display: none; }
 .cue-list .cue-n {
-    color: #d6b7ff;
+    color: var(--cue-accent);
     font: 500 1.35rem/1 var(--cue-sans);
     font-variant-numeric: tabular-nums;
 }
@@ -168,10 +200,17 @@
     color: var(--cue-ink-muted);
 }
 @media (hover: hover) {
-    .cue-list summary:hover { background: #322641; }
+    .cue-list summary:hover { background: #eef4ff; }
 }
 @media (max-width: 600px) {
-    .cue-hero-art { display: none; }
+    .cue-hero-art {
+        position: relative;
+        display: block;
+        width: min(100%, 19rem);
+        margin: .5rem 0 0 auto;
+        right: auto;
+        bottom: auto;
+    }
     .cue-list summary { grid-template-columns: 1.6rem minmax(0, 1fr) max-content; }
     .cue-list .cue-script { padding-left: 2.6rem; }
 }
