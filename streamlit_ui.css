@@ -1,0 +1,144 @@
+/* Сценарий ведущего: тёплая бумага, чернильный фон и лавандовый акцент. */
+.stApp {
+    --cue-ink: #241b30;
+    --cue-ink-muted: #5b5065;
+    --cue-accent: #7544c6;
+    --cue-line: #d7cedc;
+    --cue-serif: Georgia, "Times New Roman", serif;
+}
+
+[data-testid="stMainBlockContainer"] {
+    max-width: 62rem;
+    padding-top: clamp(2.5rem, 6vw, 4.5rem);
+    padding-bottom: 4rem;
+}
+
+.cue-hero {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    padding: clamp(1.5rem, 5vw, 3.25rem);
+    margin-bottom: .85rem;
+    border-radius: 1.125rem;
+    color: #fff9f0;
+    background: #2a1c38;
+}
+
+.stApp .cue-hero h1 {
+    position: relative;
+    z-index: 1;
+    margin: 0;
+    padding: 0;
+    font: 400 clamp(2.75rem, 6.5vw, 5rem)/1.04 var(--cue-serif);
+    letter-spacing: -.035em;
+    color: #fff9f0;
+}
+
+.stApp .cue-hero p {
+    position: relative;
+    z-index: 1;
+    color: #e7d8f6;
+    margin: .85rem 0 0;
+    max-width: 29ch;
+    font-size: clamp(1.05rem, 2.4vw, 1.3rem);
+    line-height: 1.48;
+}
+
+.cue-hero-art {
+    position: absolute;
+    z-index: 0;
+    width: clamp(13rem, 36vw, 25rem);
+    right: 0;
+    bottom: -1.3rem;
+    height: auto;
+    pointer-events: none;
+}
+
+.st-key-event_form [data-testid="stTextArea"] textarea {
+    min-height: 8rem;
+    line-height: 1.5;
+}
+.st-key-event_form button { min-height: 2.875rem; padding-inline: 1.15rem; }
+.st-key-event_form button:focus-visible,
+.st-key-event_form textarea:focus-visible,
+.cue-list summary:focus-visible {
+    outline: 2px solid var(--cue-accent);
+    outline-offset: 3px;
+}
+
+.cue-time-panel {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    background: #eee5fa;
+    border-radius: 1rem;
+    margin: .25rem 0 .75rem;
+    color: var(--cue-ink);
+}
+.cue-time-panel > div { padding: clamp(.85rem, 3vw, 1.4rem); }
+.cue-time-panel > div + div { border-inline-start: 1px solid #d5c6e8; }
+.cue-time-panel dt {
+    color: #544263;
+    font-weight: 650;
+    font-size: .9rem;
+    line-height: 1.25;
+}
+.cue-time-panel dd {
+    margin: .25rem 0 0;
+    font: 400 clamp(1.8rem, 5vw, 3rem)/1.1 var(--cue-serif);
+    font-variant-numeric: tabular-nums;
+}
+.cue-time-panel dd small { font: 600 .85rem sans-serif; }
+
+.cue-list { list-style: none; padding: 0 !important; margin: 0 0 .7rem !important; }
+.cue-list li { margin: 0 !important; border-top: 1px solid var(--cue-line); }
+.cue-list li:last-child { border-bottom: 1px solid var(--cue-line); }
+.cue-list details { margin: 0; color: var(--cue-ink); }
+.cue-list summary {
+    display: grid;
+    grid-template-columns: 2.2rem minmax(0, 1fr) max-content;
+    gap: clamp(.5rem, 2vw, 1rem);
+    align-items: center;
+    min-height: 4.25rem;
+    padding: .6rem .45rem;
+    cursor: pointer;
+    list-style: none;
+    border-radius: .4rem;
+}
+.cue-list summary::-webkit-details-marker { display: none; }
+.cue-list .cue-n {
+    color: #654192;
+    font: 400 1.35rem/1 var(--cue-serif);
+    font-variant-numeric: tabular-nums;
+}
+.cue-list .cue-name { min-width: 0; overflow-wrap: anywhere; }
+.cue-list .cue-kind { display: block; color: var(--cue-ink-muted); font-size: .82rem; }
+.cue-list .cue-duration {
+    display: flex;
+    align-items: center;
+    gap: .55rem;
+    font-size: .88rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+}
+.cue-list .cue-chevron { width: .8rem; height: .8rem; }
+.cue-list details[open] .cue-chevron { transform: rotate(180deg); }
+.cue-list .cue-script {
+    margin: 0;
+    padding: 0 .65rem 1rem 3.6rem;
+    max-width: 70ch;
+    line-height: 1.55;
+    overflow-wrap: anywhere;
+}
+.cue-list .cue-script small {
+    display: block;
+    margin-top: .5rem;
+    color: var(--cue-ink-muted);
+}
+@media (hover: hover) {
+    .cue-list summary:hover { background: #f0e9f8; }
+}
+@media (max-width: 600px) {
+    .cue-hero-art { display: none; }
+    .cue-list summary { grid-template-columns: 1.6rem minmax(0, 1fr) max-content; }
+    .cue-list .cue-script { padding-left: 2.6rem; }
+}
