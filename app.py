@@ -8,6 +8,7 @@ from event_analysis import analyze_event, load_config
 from event_reporting import log_analysis
 from knowledge import KnowledgeError, NO_RESULTS
 from scenario_preview import build_preview
+from presenter_run import PresenterRun
 
 
 def show_preview(event, result, settings):
@@ -51,6 +52,31 @@ def show_preview(event, result, settings):
                "Сверьте карточки с остальными пожеланиями перед праздником.")
 
 
+    return rows
+
+
+def show_presenter(run):
+    st.header("Режим ведущего")
+    card = run.current
+    if card is not None:
+        st.subheader(card["title"])
+        st.write(card["say_text"])
+        st.caption(f"Блок {run.index + 1} из {len(run.cards)} · {card['duration_min']} мин.")
+        try:
+            run.record_visible()
+        except OSError:
+            st.caption("Локальный журнал недоступен.")
+        st.button("Далее", key="presenter_next", on_click=run.advance)
+    elif run.finished:
+        try:
+            st.text(run.summary())
+        except OSError:
+            st.text(run.summary(save=False))
+            st.caption("Не удалось записать сводку в журнал.")
+    else:
+        st.button("Начать показ", key="presenter_start", on_click=run.advance)
+
+
 def main():
     st.set_page_config(page_title="ИИ-тамада")
     st.title("ИИ-тамада")
@@ -64,7 +90,11 @@ def main():
         submitted = st.form_submit_button("Собрать сценарий", type="primary")
 
     if not submitted:
+        run = st.session_state.get("presenter_run")
+        if run is not None:
+            show_presenter(run)
         return
+    st.session_state.pop("presenter_run", None)
     if not event.strip():
         st.warning("Добавьте описание праздника: например, «День рождения на 20 минут».")
         return
@@ -77,8 +107,9 @@ def main():
         st.error("Не удалось прочитать настройки проекта. Проверьте config.json.")
         return
 
+    run_id = uuid4().hex
     try:
-        log_analysis(event, result, run_id=uuid4().hex)
+        log_analysis(event, result, run_id=run_id)
     except OSError:
         st.caption("Локальный журнал недоступен.")
 
@@ -88,7 +119,11 @@ def main():
     st.write(f"Тип праздника: **{result.event_type}**.")
     if result.constraints:
         st.text("Ограничения: " + "; ".join(result.constraints))
-    show_preview(event, result, settings)
+    rows = show_preview(event, result, settings)
+    if rows:
+        run = PresenterRun(run_id, result.duration_min, tuple(rows))
+        st.session_state["presenter_run"] = run
+        show_presenter(run)
 
 
 if __name__ == "__main__":
