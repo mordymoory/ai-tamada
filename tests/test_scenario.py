@@ -1,7 +1,7 @@
 from scenario import load_cards, make_table, count_time, suggest_fix
 
 
-def test_all():
+def test_total_and_invalid_card_filtering():
     cards = load_cards()
 
     df, errors = make_table(
@@ -29,10 +29,35 @@ def test_all():
 
     # правки не выдумывают минуты
     fixes = suggest_fix(df, cards, 100)
-    assert len(fixes) > 0
+    assert fixes
+    assert len(errors) == 5
 
-    print("Все проверки прошли")
 
 
-if __name__ == "__main__":
-    test_all()
+def test_database_loads_outside_repository(monkeypatch, tmp_path):
+    monkeypatch.chdir(tmp_path)
+    assert any(card["id"] == "dr-01" for card in load_cards())
+
+
+def test_suggestions_do_not_use_cards_from_other_events():
+    cards = load_cards()
+    selected = [f"dr-{index:02}" for index in range(1, 7)]
+    df, errors = make_table(selected, cards)
+    assert not errors
+    assert count_time(df, 22)[:2] == (20, 2)
+
+    suggestions = suggest_fix(df, cards, 22)
+    assert 1 <= len(suggestions) <= 2
+    suggested_ids = {line.split()[1] for line in suggestions}
+    suggested = [card for card in cards if card["id"] in suggested_ids]
+    assert len(suggested) == len(suggestions)
+    assert all(card["section"] in {"день рождения", "универсальное"} for card in suggested)
+    assert all(card["duration_min"] == 2 for card in suggested)
+
+
+def test_card_without_duration_is_rejected():
+    card = next(card for card in load_cards() if card["id"] == "dr-01").copy()
+    del card["duration_min"]
+    df, errors = make_table(["dr-01"], [card])
+    assert df.empty
+    assert errors == ["Отклонена карточка: dr-01"]
