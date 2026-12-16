@@ -85,3 +85,40 @@ def test_under_plan_uses_table_total_and_suggests_extra_card(app):
     assert total < 60
     assert sample.UNDER_PLAN_MESSAGE.format(60 - total) in [item.value for item in app.info]
     assert any(item.value.startswith((sample.EXTRA_HINT, sample.NO_EXTRA_HINT)) for item in app.markdown)
+
+
+
+def test_birthday_typo_from_the_event_form(app):
+    submit(app, "Семейный день рождение на 60 минут. Без алкоголя")
+    assert len(app.dataframe[0].value) == 6
+    assert any("день рождения" in item.value for item in app.markdown)
+    assert any("<dt>По плану</dt><dd>60 " in item.value for item in app.markdown)
+    assert any("Без алкоголя" in item.value for item in app.text)
+
+
+@pytest.mark.parametrize(("description", "kind", "minutes"), [
+    ("Дню рождения мамы 60 минут", "день рождения", 60),
+    ("Свадебное торжество на 60 минут", "свадьба", 60),
+    ("Утренник на 30 минут", "детский праздник или классный час", 30),
+    ("Свадьба на 1,5 часа", "свадьба", 90),
+    ("Свадьба на полтора часа", "свадьба", 90),
+    ("День рождения на 1ч30мин", "день рождения", 90),
+    ("День рождения на час", "день рождения", 60),
+])
+def test_common_descriptions_build_a_preview(app, description, kind, minutes):
+    submit(app, description)
+    assert len(app.dataframe[0].value) == 6
+    assert any(kind in item.value for item in app.markdown)
+    assert any(f"<dt>По плану</dt><dd>{minutes} " in item.value for item in app.markdown)
+
+
+@pytest.mark.parametrize("description", [
+    "Свадьба на 30–45 минут",
+    "Свадьба с 18:00 до 19:00",
+    "Начало в 18 ч, свадьба",
+    "Будет 12 гостей, без алкоголя, на 60 минут",
+])
+def test_ambiguous_description_shows_an_example_instead_of_guessing(app, description):
+    submit(app, description)
+    assert not app.dataframe
+    assert any("90 минут" in item.value for item in app.warning)
