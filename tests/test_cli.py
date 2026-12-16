@@ -8,14 +8,13 @@ from tamada import main
 from tests import constants as sample
 
 
-def test_reads_example(monkeypatch, caplog):
+def test_reads_example(monkeypatch, capsys):
     path = Path(__file__).resolve().parents[1] / sample.EXAMPLES_DIR / sample.EVENT_FILE
     monkeypatch.setenv(sample.TOKEN_ENV, sample.EMPTY_TEXT)
     monkeypatch.setattr(sample.CLI_LOG_ANALYSIS, lambda *args, **kwargs: None)
 
-    with caplog.at_level(sample.INFO_LEVEL):
-        assert main([sample.EVENT_ARG, str(path)]) == 0
-    assert sample.DURATION_LABEL in caplog.text
+    assert main([sample.EVENT_ARG, str(path)]) == 0
+    assert sample.DURATION_LABEL in capsys.readouterr().out
 
 
 @pytest.mark.parametrize(

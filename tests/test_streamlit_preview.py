@@ -57,9 +57,12 @@ def test_control_examples_use_real_cards_and_correct_totals(app, number, planned
         assert row[sample.SAY_TEXT_KEY] == card[sample.BODY_KEY]
     total = int(table[sample.DURATION_MIN_KEY].sum())
     assert total == planned
-    assert sample.TIME_COMPARISON_TEMPLATE.format(planned, total) in [
-        element.value for element in app.markdown
-    ]
+    timing = next(element.value for element in app.markdown if 'class="cue-time-panel"' in element.value)
+    assert f"<dt>По плану</dt><dd>{planned} " in timing
+    assert f"<dt>В сценарии</dt><dd>{total} " in timing
+    agenda = next(element.value for element in app.markdown if 'class="cue-list"' in element.value)
+    assert agenda.count("<details>") == len(table)
+    assert all(card_id in agenda for card_id in table[sample.CARD_ID_KEY])
 
 
 def test_invalid_submission_clears_previous_preview(app):

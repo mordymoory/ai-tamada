@@ -24,7 +24,7 @@ def test_form_runs_fallback_and_requests_missing_duration(tmp_path, monkeypatch)
     app.text_area[0].set_value(sample.WEDDING_60)
     app.button[0].click().run()
     assert not app.exception
-    assert any(sample.PLAN_60 in text.value for text in app.markdown)
+    assert any("<dt>По плану</dt><dd>60 " in text.value for text in app.markdown)
 
     app.text_area[0].set_value(sample.WEDDING_NO_DURATION)
     app.button[0].click().run()

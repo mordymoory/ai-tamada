@@ -12,14 +12,17 @@ from pathlib import Path
 
 import pandas as pd
 import pytest
+from dotenv import dotenv_values
 from streamlit.testing.v1 import AppTest
 
+import constants as const
 import event_analysis
 import scenario_preview
 import tamada
 from event_analysis import analyze_event, load_config, minutes_from_text
-from knowledge import BLOCKS, TYPES, KnowledgeError, load_knowledge, search_cards
-from scenario_preview import PREVIEW_TAGS, build_preview
+from constants import BLOCKS, PREVIEW_TAGS, TYPES
+from knowledge import KnowledgeError, load_knowledge, search_cards
+from scenario_preview import build_preview
 
 ROOT = Path(__file__).resolve().parents[1]
 DB = ROOT / "data" / "knowledge.json"
@@ -53,7 +56,7 @@ def write(path, records):
 def preview_for(text):
     result = analyze_event(text, token="")
     assert result.status == "ready", result
-    rows, missing = build_preview(text, result.event_type, result.duration_min, CONFIG)
+    rows, missing, _ = build_preview(text, result.event_type, result.duration_min, CONFIG)
     return result, rows, missing
 
 
@@ -205,7 +208,7 @@ class TestValidation:
 
     def test_missing_hash_file_gives_error_in_cli(self, tmp_path):
         run = subprocess.run(
-            [sys.executable, "-I", str(ROOT / "knowledge.py"), "--db", str(DB),
+            [sys.executable, "-E", str(ROOT / "knowledge.py"), "--db", str(DB),
              "--config", str(ROOT / "config.json"), "--hash-file", str(tmp_path / "none"),
              "--section", "свадьба", "--block", "тост"],
             capture_output=True, text=True, cwd=tmp_path)
@@ -215,7 +218,7 @@ class TestValidation:
         copy = tmp_path / "k.json"
         copy.write_bytes(DB.read_bytes() + b"\n")
         run = subprocess.run(
-            [sys.executable, "-I", str(ROOT / "knowledge.py"), "--db", str(copy),
+            [sys.executable, "-E", str(ROOT / "knowledge.py"), "--db", str(copy),
              "--config", str(ROOT / "config.json"), "--hash-file", str(HASH_FILE),
              "--section", "свадьба", "--block", "тост"],
             capture_output=True, text=True, cwd=tmp_path)
@@ -223,7 +226,7 @@ class TestValidation:
 
     def test_cli_real_base_with_hash(self):
         run = subprocess.run(
-            [sys.executable, "-I", str(ROOT / "knowledge.py"), "--db", str(DB),
+            [sys.executable, "-E", str(ROOT / "knowledge.py"), "--db", str(DB),
              "--config", str(ROOT / "config.json"), "--hash-file", str(HASH_FILE),
              "--section", "свадьба", "--block", "тост"],
             capture_output=True, text=True)
@@ -286,8 +289,9 @@ class TestSearchRules:
         db = write(tmp_path / "data" / "knowledge.json", cards)
         (tmp_path / "knowledge.sha256").write_text(
             hashlib.sha256(db.read_bytes()).hexdigest() + "  data/knowledge.json\n")
-        monkeypatch.setattr(scenario_preview, "ROOT", tmp_path)
-        rows, missing = build_preview("День рождения на 30 минут", "день рождения", 30, CONFIG)
+        monkeypatch.setattr(scenario_preview, "KNOWLEDGE_FILE", tmp_path / "data" / "knowledge.json")
+        monkeypatch.setattr(scenario_preview, "HASH_FILE", tmp_path / "knowledge.sha256")
+        rows, missing, _ = build_preview("День рождения на 30 минут", "день рождения", 30, CONFIG)
         assert missing == []
         assert [r["card_id"] for r in rows] == [f"x-{i}" for i in range(6)]
         assert sum(r["duration_min"] for r in rows) == 2 + 3 + 4 + 5 + 6 + 7
@@ -296,7 +300,8 @@ class TestSearchRules:
         (tmp_path / "data").mkdir()
         write(tmp_path / "data" / "knowledge.json", [card("a")])
         (tmp_path / "knowledge.sha256").write_text("0" * 64 + "  data/knowledge.json\n")
-        monkeypatch.setattr(scenario_preview, "ROOT", tmp_path)
+        monkeypatch.setattr(scenario_preview, "KNOWLEDGE_FILE", tmp_path / "data" / "knowledge.json")
+        monkeypatch.setattr(scenario_preview, "HASH_FILE", tmp_path / "knowledge.sha256")
         with pytest.raises(KnowledgeError, match="SHA-256"):
             build_preview("x", "день рождения", 30, CONFIG)
 
@@ -322,12 +327,13 @@ class TestTime:
     def test_no_guessing(self, text):
         assert minutes_from_text(text) is None
 
-    @pytest.mark.xfail(strict=True, reason=(
-        "BUG-01: «18 ч» (время начала) принимается за 18 часов -> 1080 мин. "
-        "Выдуманные минуты нарушают FR-02/FR-05."))
-    def test_clock_time_is_not_duration(self):
-        result = analyze_event("Начало в 18 ч, свадьба", token="")
+    @pytest.mark.parametrize("text", ["Начало в 18 ч, свадьба", "Свадьба к 18 часам", "Свадьба к 18 ч."])
+    def test_clock_time_is_not_duration(self, text):
+        result = analyze_event(text, token="")
         assert result.status == "needs_duration" and result.duration_min is None
+
+    def test_clock_time_does_not_hide_explicit_duration(self):
+        assert minutes_from_text("Свадьба в 18 ч, на 60 минут") == 60
 
     def test_no_duration_means_question_and_no_number(self):
         result = analyze_event("Свадьба для небольшой компании.", token="")
@@ -374,8 +380,9 @@ class TestTime:
         (tmp_path / "data").mkdir()
         db = write(tmp_path / "data" / "knowledge.json", cards)
         (tmp_path / "knowledge.sha256").write_text(hashlib.sha256(db.read_bytes()).hexdigest())
-        monkeypatch.setattr(scenario_preview, "ROOT", tmp_path)
-        rows, _ = build_preview("x", "день рождения", 11, CONFIG)
+        monkeypatch.setattr(scenario_preview, "KNOWLEDGE_FILE", tmp_path / "data" / "knowledge.json")
+        monkeypatch.setattr(scenario_preview, "HASH_FILE", tmp_path / "knowledge.sha256")
+        rows, _, _ = build_preview("x", "день рождения", 11, CONFIG)
         assert rows[0]["card_id"] == "meet-short"
 
     def test_card_without_minutes_is_skipped_not_invented(self, tmp_path, monkeypatch):
@@ -387,8 +394,9 @@ class TestTime:
         (tmp_path / "data").mkdir()
         db = write(tmp_path / "data" / "knowledge.json", cards)
         (tmp_path / "knowledge.sha256").write_text(hashlib.sha256(db.read_bytes()).hexdigest())
-        monkeypatch.setattr(scenario_preview, "ROOT", tmp_path)
-        rows, missing = build_preview("x", "день рождения", 10, CONFIG)
+        monkeypatch.setattr(scenario_preview, "KNOWLEDGE_FILE", tmp_path / "data" / "knowledge.json")
+        monkeypatch.setattr(scenario_preview, "HASH_FILE", tmp_path / "knowledge.sha256")
+        rows, missing, _ = build_preview("x", "день рождения", 10, CONFIG)
         assert missing == ["встреча"]
         assert [r["type"] for r in rows] == list(BLOCKS[1:])
         assert all("meet-no-time" != r["card_id"] for r in rows)
@@ -400,8 +408,9 @@ class TestTime:
         (tmp_path / "data").mkdir()
         db = write(tmp_path / "data" / "knowledge.json", [no_time])
         (tmp_path / "knowledge.sha256").write_text(hashlib.sha256(db.read_bytes()).hexdigest())
-        monkeypatch.setattr(scenario_preview, "ROOT", tmp_path)
-        assert build_preview("x", "день рождения", 10, CONFIG) == ([], list(BLOCKS))
+        monkeypatch.setattr(scenario_preview, "KNOWLEDGE_FILE", tmp_path / "data" / "knowledge.json")
+        monkeypatch.setattr(scenario_preview, "HASH_FILE", tmp_path / "knowledge.sha256")
+        assert build_preview("x", "день рождения", 10, CONFIG) == ([], list(BLOCKS), [])
 
 
 # 3. Правила отказа
@@ -528,7 +537,7 @@ class TestWithoutGigaChat:
         with socket.socket() as probe:
             probe.bind(("127.0.0.1", 0))
             port = probe.getsockname()[1]
-        monkeypatch.setattr(event_analysis, "API", f"http://127.0.0.1:{port}/v1")
+        monkeypatch.setattr(const, "API", f"http://127.0.0.1:{port}/v1")
         monkeypatch.setenv("NO_PROXY", "127.0.0.1")
         started = time.perf_counter()
         result = analyze_event("Свадьба на 45 минут", token="fake-token")
@@ -539,7 +548,7 @@ class TestWithoutGigaChat:
         server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _Hang)
         threading.Thread(target=server.serve_forever, daemon=True).start()
         try:
-            monkeypatch.setattr(event_analysis, "API", f"http://127.0.0.1:{server.server_port}/v1")
+            monkeypatch.setattr(const, "API", f"http://127.0.0.1:{server.server_port}/v1")
             monkeypatch.setenv("NO_PROXY", "127.0.0.1")
             settings = CONFIG | {"timeout_sec": 0.5}
             started = time.perf_counter()
@@ -555,7 +564,8 @@ class TestWithoutGigaChat:
             text = path.read_text(encoding="utf-8")
             assert "os.system" not in text and "subprocess" not in text, path.name
         assert not (ROOT / ".env").exists() or (ROOT / ".env").read_text().strip() in ("", "GIGACHAT_TOKEN=")
-        assert (ROOT / ".env.example").read_text().strip() == "GIGACHAT_TOKEN="
+        example = dotenv_values(ROOT / ".env.example", interpolate=False)
+        assert example["GIGACHAT_TOKEN"] == ""
 
     def test_cli_runs_without_token_on_all_examples(self, monkeypatch, capsys):
         monkeypatch.setattr(tamada, "log_analysis", lambda *a, **k: None)
@@ -727,7 +737,8 @@ class TestFullPass:
         (tmp_path / "data").mkdir()
         (tmp_path / "data" / "knowledge.json").write_text("[]", encoding="utf-8")
         (tmp_path / "knowledge.sha256").write_text("0" * 64)
-        monkeypatch.setattr(scenario_preview, "ROOT", tmp_path)
+        monkeypatch.setattr(scenario_preview, "KNOWLEDGE_FILE", tmp_path / "data" / "knowledge.json")
+        monkeypatch.setattr(scenario_preview, "HASH_FILE", tmp_path / "knowledge.sha256")
         app = AppTest.from_file(str(ROOT / "app.py"), default_timeout=15).run()
         app.text_area[0].set_value("Юбилей на 30 минут")
         app.button[0].click().run()
