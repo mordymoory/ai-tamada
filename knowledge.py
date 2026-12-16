@@ -136,8 +136,8 @@ def _blocks_for(card, tags):
 
 
 def search_cards(cards, *, section, block, config, query="", required_tags=(),
-                 music_available=False, exact=False):
-    """Выдать до трёх обычных карточек, подходящих блоку и ограничениям."""
+                 music_available=False, exact=False, reserve=False):
+    """Выдать до трёх карточек, подходящих блоку и ограничениям."""
     tag_weight, title_weight, body_weight, threshold = _search_rules(config)
     section = _normalize(section)
     block = _normalize(block)
@@ -148,11 +148,11 @@ def search_cards(cards, *, section, block, config, query="", required_tags=(),
     matches = []
     for card in cards:
         card_section = _normalize(card["section"])
-        if card_section not in {section, UNIVERSAL}:
+        if card_section != section and (reserve or card_section != UNIVERSAL):
             continue
         if not card["body"].strip() or card.get("warning", "").strip():
             continue
-        if card["type"] == "запасной":
+        if (card["type"] == "запасной") != reserve:
             continue
         tags = {_normalize(tag) for tag in card["tags"]}
         if block not in _blocks_for(card, tags) or not required <= tags:

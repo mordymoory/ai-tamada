@@ -3,9 +3,21 @@ enableStaticServing = true
 
 [theme]
 base = "light"
-primaryColor = "#174AA5"
-backgroundColor = "#FFFFFF"
-secondaryBackgroundColor = "#F1F5FB"
-textColor = "#172538"
-font = "Arial, sans-serif"
-headingFont = "Arial, sans-serif"
+primaryColor = "#943B1D"
+backgroundColor = "#FAF7F1"
+secondaryBackgroundColor = "#FFFFFF"
+textColor = "#251E19"
+font = "Inter, sans-serif"
+headingFont = "'Playfair Display', Georgia, serif"
+
+[[theme.fontFaces]]
+family = "Inter"
+url = "app/static/Inter.ttf"
+style = "normal"
+weight = "100 900"
+
+[[theme.fontFaces]]
+family = "Playfair Display"
+url = "app/static/PlayfairDisplay.ttf"
+style = "normal"
+weight = "400 900"

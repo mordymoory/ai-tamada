@@ -12,7 +12,12 @@ PREVIEW_TAGS = ("дети", "без алкоголя", "без пошлости"
 
 
 def build_preview(description, event_type, planned_minutes, settings):
-    """Выбрать карточки для предпросмотра, не выдумывая длительность."""
+    rows, missing, _ = build_scenario(description, event_type, planned_minutes, settings)
+    return rows, missing
+
+
+def build_scenario(description, event_type, planned_minutes, settings):
+    """Выбрать карточки с указанными минутами и запасные варианты."""
     expected_hash = (ROOT / "knowledge.sha256").read_text(encoding="utf-8").split(maxsplit=1)
     base = load_knowledge(
         ROOT / "data" / "knowledge.json",
@@ -33,7 +38,7 @@ def build_preview(description, event_type, planned_minutes, settings):
             missing.append(block)
 
     if not blocks:
-        return [], missing
+        return [], missing, {}
 
     def distance(cards):
         delta = sum(card["duration_min"] for card in cards) - planned_minutes
@@ -42,8 +47,9 @@ def build_preview(description, event_type, planned_minutes, settings):
     # До 3 вариантов на каждый из 6 блоков: максимум 729 комбинаций.
     # При равенстве сохраняем порядок поиска и предпочитаем не выходить за план.
     selected = min(product(*(cards for _, cards in blocks)), key=distance)
-    rows = [
-        {
+
+    def make_row(order, block, card):
+        return {
             "order": order,
             "type": block,
             "title": card["title"],
@@ -51,6 +57,17 @@ def build_preview(description, event_type, planned_minutes, settings):
             "say_text": card["body"],
             "card_id": card["id"],
         }
-        for order, ((block, _), card) in enumerate(zip(blocks, selected), start=1)
-    ]
-    return rows, missing
+
+    rows = []
+    alternatives = {}
+    for order, ((block, _), card) in enumerate(zip(blocks, selected), start=1):
+        rows.append(make_row(order, block, card))
+        reserves = search_cards(
+            base.cards, section=card["section"], block=block, config=settings,
+            query=description, required_tags=PREVIEW_TAGS, reserve=True,
+        )
+        alternatives[order] = [
+            make_row(order, block, candidate)
+            for candidate in reserves if "duration_min" in candidate
+        ]
+    return rows, missing, alternatives

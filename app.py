@@ -8,64 +8,33 @@ from uuid import uuid4
 import streamlit as st
 
 from event_analysis import analyze_event, load_config
-from event_reporting import log_analysis
+from event_reporting import log_analysis, log_block_shown
 from knowledge import KnowledgeError, NO_RESULTS
-from scenario_preview import build_preview
+from scenario_preview import build_scenario
 
 
-STYLESHEET = Path(__file__).with_name("streamlit_ui.css")
-HERO = """
-<section class="cue-hero">
-  <h1>ИИ-тамада</h1>
-  <p>Соберите сценарий праздника и проверьте, на сколько минут он рассчитан.</p>
-  <div class="cue-hero-art" aria-hidden="true">
-    <svg class="cue-ticket cue-ticket-back" viewBox="0 0 400 246" fill="none">
-      <g transform="translate(78 30) rotate(-12 152 96)">
-        <rect x="4" y="7" width="237" height="155" rx="14" fill="#c5dcff"/>
-        <path d="M22 37h201M22 130h201" stroke="#174478" stroke-dasharray="3 7"/>
-        <path d="M24 99h25l12-30 14 53 12-29h118" stroke="#174478" stroke-width="3"/>
-      </g>
-    </svg>
-    <svg class="cue-ticket cue-ticket-front" viewBox="0 0 400 246" fill="none">
-      <g transform="translate(174 113) rotate(12 100 48)">
-        <path d="M16 0h175a14 14 0 0 1 14 14v16a16 16 0 0 0 0 32v16a14 14 0 0 1-14 14H16A14 14 0 0 1 2 78V62a16 16 0 0 0 0-32V14A14 14 0 0 1 16 0Z" fill="#ffc0c4"/>
-        <path d="M153 9v74" stroke="#8c2535" stroke-dasharray="3 5"/>
-        <path d="M38 31h74M38 48h51M38 65h64" stroke="#8c2535" stroke-width="3"/>
-      </g>
-    </svg>
-  </div>
-</section>
-"""
-HERO_TILT = """
-<script>
-(() => {
-  const hero = document.querySelector(".cue-hero");
-  if (!hero || hero.dataset.tiltReady) return;
-  hero.dataset.tiltReady = "true";
+ROOT = Path(__file__).parent
 
-  const motion = matchMedia("(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)");
-  hero.addEventListener("pointermove", (event) => {
-    if (!motion.matches || event.pointerType === "touch") return;
-    const bounds = hero.getBoundingClientRect();
-    const x = (event.clientX - bounds.left) / bounds.width - 0.5;
-    const y = (event.clientY - bounds.top) / bounds.height - 0.5;
-    hero.style.setProperty("--cue-tilt-x", `${-y * 22}deg`);
-    hero.style.setProperty("--cue-tilt-y", `${x * 28}deg`);
-  });
-  hero.addEventListener("pointerleave", () => {
-    hero.style.removeProperty("--cue-tilt-x");
-    hero.style.removeProperty("--cue-tilt-y");
-  });
-})();
-</script>
-"""
+
+def show_opening():
+    css = (ROOT / "streamlit_ui.css").read_text(encoding="utf-8")
+    landing = (ROOT / "landing.html").read_text(encoding="utf-8")
+    st.markdown(f"<style>{css}</style>", unsafe_allow_html=True)
+    if "unsafe_allow_javascript" in signature(st.html).parameters:
+        scripts = "\n".join((ROOT / name).read_text(encoding="utf-8")
+                            for name in ("interface.js", "scene.js"))
+        st.html(f"{landing}<script>{scripts}</script>", unsafe_allow_javascript=True)
+    else:
+        st.markdown(landing, unsafe_allow_html=True)
 
 
 def show_timeline(rows):
     """Показать карточки ведущего списком, который помещается и на телефоне."""
     items = []
+    elapsed = 0
     for row in rows:
-        number = row["order"]
+        start = f"{elapsed // 60:02d}:{elapsed % 60:02d}"
+        elapsed += row["duration_min"]
         kind = escape(row["type"].capitalize())
         title = escape(row["title"])
         minutes = row["duration_min"]
@@ -75,7 +44,7 @@ def show_timeline(rows):
 <li>
   <details>
     <summary>
-      <span class="cue-n">{number:02d}</span>
+      <span class="cue-n">{start}</span>
       <span class="cue-name"><span class="cue-kind">{kind}</span><strong>{title}</strong></span>
       <span class="cue-duration">{minutes} мин.
         <svg class="cue-chevron" viewBox="0 0 16 16" aria-hidden="true">
@@ -90,20 +59,9 @@ def show_timeline(rows):
                 unsafe_allow_html=True)
 
 
-def show_preview(event, result, settings):
-    try:
-        rows, missing = build_preview(event, result.event_type, result.duration_min, settings)
-    except (OSError, KnowledgeError):
-        st.error("Не удалось загрузить базу карточек. Проверьте data/knowledge.json и knowledge.sha256.")
-        return
-
-    if not rows:
-        st.warning(f"{NO_RESULTS}. Попробуйте уточнить описание праздника.")
-        return
-
+def show_preview(rows, missing, planned):
     st.header("Предварительный сценарий")
     total = sum(row["duration_min"] for row in rows)
-    planned = result.duration_min
     st.markdown(
         f'<dl class="cue-time-panel">'
         f'<div><dt>По плану</dt><dd>{planned} <small>мин.</small></dd></div>'
@@ -136,12 +94,149 @@ def show_preview(event, result, settings):
                "Сверьте карточки с остальными пожеланиями перед праздником.")
 
 
+def show_current_in_log(session):
+    row = session["remaining"][0]
+    try:
+        log_block_shown(row["card_id"], row["order"], run_id=session["run_id"])
+    except OSError:
+        session["log_unavailable"] = True
+
+
+def start_scenario():
+    session = st.session_state["scenario"]
+    session.update(
+        remaining=list(session["rows"]),
+        alternatives={order: list(rows) for order, rows in session["reserves"].items()},
+        completed_minutes=0,
+        completed=0,
+        skipped=0,
+        paused=False,
+        offer_skip=False,
+    )
+    show_current_in_log(session)
+
+
+def advance_scenario(skip=False):
+    session = st.session_state["scenario"]
+    row = session["remaining"].pop(0)
+    if skip:
+        session["skipped"] += 1
+    else:
+        session["completed"] += 1
+        session["completed_minutes"] += row["duration_min"]
+    session["offer_skip"] = False
+    if session["remaining"]:
+        show_current_in_log(session)
+
+
+def repeat_block():
+    session = st.session_state["scenario"]
+    session["paused"] = False
+    show_current_in_log(session)
+
+
+def pause_scenario():
+    st.session_state["scenario"]["paused"] = True
+
+
+def replace_block():
+    session = st.session_state["scenario"]
+    remaining = session["remaining"]
+    candidates = session["alternatives"][remaining[0]["order"]]
+    if candidates:
+        remaining[0] = candidates.pop(0)
+        show_current_in_log(session)
+    else:
+        session["offer_skip"] = True
+
+
+def show_host(session):
+    remaining = session["remaining"]
+    planned = session["result"].duration_min
+    completed_minutes = session["completed_minutes"]
+    st.header("Режим ведущего" if remaining else "Итоги сценария")
+    if session.get("log_unavailable"):
+        st.caption("Локальный журнал недоступен.")
+    if remaining:
+        row = remaining[0]
+        st.subheader(f"Блок {row['order']} из {len(session['rows'])} · {row['title']}")
+        st.caption(f"Плановое время блока — {row['duration_min']} мин.")
+        st.text(row["say_text"])
+        if len(remaining) > 1:
+            st.caption(f"Следующий блок — {remaining[1]['title']} · {remaining[1]['duration_min']} мин.")
+        else:
+            st.caption("Это последний блок сценария.")
+
+        paused = session["paused"]
+        if paused:
+            st.info("Сценарий на паузе.")
+        controls = st.columns(5)
+        controls[0].button("Далее", on_click=advance_scenario, disabled=paused, type="primary")
+        controls[1].button("Стоп", on_click=pause_scenario, disabled=paused)
+        controls[2].button("Продолжить" if paused else "Повтори", on_click=repeat_block)
+        controls[3].button("Заново", on_click=start_scenario)
+        controls[4].button("Не хотят", on_click=replace_block, disabled=paused)
+        if session["offer_skip"]:
+            st.info("Подходящих запасных карточек нет. Можно пропустить этот блок.")
+            st.button("Пропустить блок", on_click=advance_scenario, args=(True,), disabled=paused)
+    else:
+        st.success(f"Проведено блоков: {session['completed']} из {len(session['rows'])}. "
+                   f"Пропущено: {session['skipped']}.")
+        st.button("Заново", on_click=start_scenario)
+
+    totals = st.columns(3)
+    totals[0].metric("По плану", f"{planned} мин.")
+    totals[1].metric("Проведено по сценарию", f"{completed_minutes} мин.")
+    if remaining:
+        remaining_minutes = sum(row["duration_min"] for row in remaining)
+        totals[2].metric("Осталось по сценарию", f"{remaining_minutes} мин.")
+        st.caption(f"Расчётная длительность сценария — {completed_minutes + remaining_minutes} мин.")
+    else:
+        balance = planned - completed_minutes
+        label = "Остаток до плана" if balance >= 0 else "Перебор относительно плана"
+        totals[2].metric(label, f"{abs(balance)} мин.")
+
+
+def prepare_scenario(event):
+    if not event.strip():
+        st.warning("Добавьте описание праздника: например, «День рождения на 20 минут».")
+        return
+
+    try:
+        with st.spinner("Разбираем описание праздника…"):
+            settings = load_config()
+            result = analyze_event(event, settings=settings)
+    except (OSError, ValueError, KeyError, TypeError):
+        st.error("Не удалось прочитать настройки проекта. Проверьте config.json.")
+        return
+
+    run_id = uuid4().hex
+    try:
+        log_analysis(event, result, run_id=run_id)
+    except OSError:
+        st.caption("Локальный журнал недоступен.")
+
+    if result.status != "ready":
+        st.warning(result.message)
+        return
+    try:
+        with st.spinner("Подбираем карточки и считаем минуты…"):
+            rows, missing, reserves = build_scenario(event, result.event_type, result.duration_min, settings)
+    except (OSError, KnowledgeError):
+        st.error("Не удалось загрузить базу карточек. Проверьте data/knowledge.json и knowledge.sha256.")
+        return
+    if not rows:
+        st.warning(f"{NO_RESULTS}. Попробуйте уточнить описание праздника.")
+        return
+    st.session_state["scenario"] = dict(
+        rows=rows, missing=missing, reserves=reserves, result=result, run_id=run_id,
+    )
+
+
 def main():
-    st.set_page_config(page_title="ИИ-тамада")
-    st.markdown(f"<style>{STYLESHEET.read_text(encoding='utf-8')}</style>", unsafe_allow_html=True)
-    st.markdown(HERO, unsafe_allow_html=True)
-    if "unsafe_allow_javascript" in signature(st.html).parameters:
-        st.html(HERO_TILT, unsafe_allow_javascript=True, width="content")
+    st.set_page_config(page_title="ИИ-тамада", layout="wide")
+    show_opening()
+    st.markdown('<div id="create"></div>', unsafe_allow_html=True)
     st.header("Опишите праздник")
     st.caption("Укажите тип события, длительность и ограничения.")
     with st.form("event_form"):
@@ -150,33 +245,24 @@ def main():
             placeholder="Семейный день рождения на 20 минут. Будут дети. Без музыки.",
         )
         submitted = st.form_submit_button("Собрать сценарий", type="primary")
+    if submitted:
+        st.session_state.pop("scenario", None)
+        prepare_scenario(event)
 
-    if not submitted:
+    session = st.session_state.get("scenario")
+    if session is None:
         return
-    if not event.strip():
-        st.warning("Добавьте описание праздника: например, «День рождения на 20 минут».")
-        return
-
-    try:
-        with st.spinner("Подбираем сценарий…"):
-            settings = load_config()
-            result = analyze_event(event, settings=settings)
-    except (OSError, ValueError, KeyError, TypeError):
-        st.error("Не удалось прочитать настройки проекта. Проверьте config.json.")
+    if "remaining" in session:
+        show_host(session)
         return
 
-    try:
-        log_analysis(event, result, run_id=uuid4().hex)
-    except OSError:
-        st.caption("Локальный журнал недоступен.")
-
-    if result.status != "ready":
-        st.warning(result.message)
-        return
+    result = session["result"]
+    st.caption("Разбор через GigaChat" if result.source == "base" else "Локальный разбор по ключевым словам")
     st.write(f"Тип праздника: **{result.event_type}**.")
     if result.constraints:
         st.text("Ограничения: " + "; ".join(result.constraints))
-    show_preview(event, result, settings)
+    show_preview(session["rows"], session["missing"], result.duration_min)
+    st.button("Подтвердить сценарий", on_click=start_scenario, type="primary")
 
 
 if __name__ == "__main__":
