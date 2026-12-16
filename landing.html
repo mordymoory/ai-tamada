@@ -1,0 +1,42 @@
+<div class="opening" lang="ru" id="top">
+  <section class="stage">
+    <nav aria-label="Основное меню">
+      <a class="brand" href="#top"><span class="rosette" aria-hidden="true"></span>ИИ-тамада</a>
+      <a href="#formats">Форматы</a><a href="#process">Как это работает</a>
+      <a class="outline" href="#create">К сценарию <span>↗</span></a>
+    </nav>
+    <div class="art">
+      <canvas id="celebration" tabindex="0" role="img" aria-label="Световое ядро. Поворот стрелками, масштаб клавишами плюс и минус, сброс клавишей 0"></canvas>
+    </div>
+    <div class="intro">
+      <h1>У каждого<br>события есть<br><em>свой сценарий</em></h1>
+      <p>Опишите праздник, и ИИ-тамада подберёт активности, рассчитает время и подготовит реплики для ведущего.</p>
+      <a class="action" href="#create">Создать мероприятие <span>↗</span></a>
+    </div>
+    <div class="controls">
+      <a href="#formats"><span>↓</span> Выбрать формат</a>
+      <small>Потяните для поворота · нажмите для приближения</small>
+      <button id="motion" type="button"><span>Пауза</span></button>
+      <button id="quality" type="button">Графика · <span>Авто</span></button>
+    </div>
+  </section>
+  <section id="formats">
+    <div><h2>Что отмечаем?</h2><p>Выберите пример и дополните его своими пожеланиями.</p><div class="orbit" aria-hidden="true"></div></div>
+    <div class="repertoire">
+      <details name="format"><summary>День рождения</summary><p>Семейный день рождения на 20 минут. Будут дети. Хотим поиграть с воображаемыми подарками. Без музыки.</p><button>Вставить пример ↗</button></details>
+      <details name="format"><summary>Свадьба</summary><p>Свадьба на 25 минут. Встретим гостей за столом, скажем пожелания молодожёнам. Без микрофона.</p><button>Вставить пример ↗</button></details>
+      <details name="format"><summary>Юбилей</summary><p>Юбилей на 30 минут. Хочется тёплых поздравлений и спокойной игры за столом. Без алкоголя.</p><button>Вставить пример ↗</button></details>
+      <details name="format"><summary>Классный час</summary><p>Классный час на 16 минут. Будут дети. Угадаем школьный предмет по признакам. Без музыки и микрофона.</p><button>Вставить пример ↗</button></details>
+      <details name="format"><summary>Вечеринка</summary><p>Вечеринка на 20 минут. Нужны знакомство гостей, игра и общее пожелание. Без музыки.</p><button>Вставить пример ↗</button></details>
+    </div>
+  </section>
+  <section id="process">
+    <h2>Как это работает</h2>
+    <div class="network">
+      <details name="step" open><summary>Описание</summary><p>ИИ-тамада определяет тип праздника и ограничения. Если GigaChat недоступен, приложение распознаёт ключевые слова.</p></details>
+      <details name="step"><summary>Подбор</summary><p>Программа проверяет целостность базы и ищет до трёх подходящих карточек для каждого блока.</p></details>
+      <details name="step"><summary>Время</summary><p>Python складывает минуты из карточек и выбирает сочетание, которое ближе всего к вашей длительности.</p></details>
+      <details name="step"><summary>Сценарий</summary><p>Ведущий получает программу по порядку. Каждый блок можно раскрыть и прочитать реплику из карточки.</p></details>
+    </div>
+  </section>
+</div>

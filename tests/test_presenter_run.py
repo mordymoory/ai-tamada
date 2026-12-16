@@ -22,7 +22,7 @@ def test_presenter_links_analysis_blocks_and_summary(tmp_path, monkeypatch):
     app.text_area[0].set_value(sample.WEDDING_60)
     app.button[0].click().run()
     run = app.session_state[sample.RUN_STATE]
-    cards = run.cards
+    cards = run["rows"]
     assert cards
     app.button(key=sample.START_KEY).click().run()
     app.run()
@@ -34,7 +34,7 @@ def test_presenter_links_analysis_blocks_and_summary(tmp_path, monkeypatch):
     assert [row[sample.KIND_KEY] for row in records] == [
         sample.ANALYSIS, *([sample.BLOCK_SHOWN] * len(cards)), sample.SUMMARY
     ]
-    assert {row[sample.RUN_ID_KEY] for row in records} == {run.run_id}
+    assert {row[sample.RUN_ID_KEY] for row in records} == {run["run_id"]}
     assert [row[sample.CARD_ID_KEY] for row in records[1:-1]] == [card[sample.CARD_ID_KEY] for card in cards]
     assert records[-1][sample.SOURCE_KEY] == sample.FALLBACK
     assert records[-1][sample.PLANNED_MINUTES_KEY] == 60
@@ -47,4 +47,4 @@ def test_presenter_links_analysis_blocks_and_summary(tmp_path, monkeypatch):
     assert len(app.button) == 1
     last = json.loads(log.read_text(encoding=sample.UTF8).splitlines()[-1])
     assert last[sample.KIND_KEY] == sample.ANALYSIS
-    assert last[sample.RUN_ID_KEY] != run.run_id
+    assert last[sample.RUN_ID_KEY] != run["run_id"]

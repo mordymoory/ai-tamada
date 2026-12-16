@@ -17,7 +17,15 @@ def load_scenario_knowledge():
 
 
 def build_preview(description, event_type, planned_minutes, settings):
-    """Подобрать сценарий из карточек с известной длительностью."""
+    """Подобрать сценарий и дополнительные блоки для свободных минут."""
+    rows, missing, extras, _ = build_scenario(
+        description, event_type, planned_minutes, settings, include_reserves=False,
+    )
+    return rows, missing, extras
+
+
+def build_scenario(description, event_type, planned_minutes, settings, *, include_reserves=True):
+    """Подобрать сценарий, дополнительные блоки и замены для ведущего."""
     base = load_scenario_knowledge()
     blocks = []
     missing = []
@@ -34,7 +42,7 @@ def build_preview(description, event_type, planned_minutes, settings):
             missing.append(block)
 
     if not blocks:
-        return [], missing, []
+        return [], missing, [], {}
 
     def distance(cards):
         delta = sum(card[const.DURATION_MIN] for card in cards) - planned_minutes
@@ -43,8 +51,8 @@ def build_preview(description, event_type, planned_minutes, settings):
     # До 3 вариантов на каждый из 6 блоков: максимум 729 комбинаций.
     # При равенстве сохраняем порядок поиска и предпочитаем не выходить за план.
     selected = min(product(*(cards for _, cards in blocks)), key=distance)
-    rows = [
-        {
+    def make_row(order, block, card):
+        return {
             const.ORDER: order,
             const.TYPE: block,
             const.TITLE: card[const.TITLE],
@@ -52,6 +60,9 @@ def build_preview(description, event_type, planned_minutes, settings):
             const.SAY_TEXT: card[const.BODY],
             const.CARD_ID: card[const.ID],
         }
+
+    rows = [
+        make_row(order, block, card)
         for order, ((block, _), card) in enumerate(zip(blocks, selected), start=const.FIRST_BLOCK_NUMBER)
     ]
     used_ids = {row[const.CARD_ID] for row in rows}
@@ -65,4 +76,16 @@ def build_preview(description, event_type, planned_minutes, settings):
                     extras.append(card)
                     used_ids.add(card_id)
         extras = extras[:const.MAX_ADJUSTMENTS]
-    return rows, missing, extras
+    reserves = {}
+    if include_reserves:
+        for row, card in zip(rows, selected):
+            order, block = row[const.ORDER], row[const.TYPE]
+            candidates = search_cards(
+                base.cards, section=card[const.SECTION], block=block, config=settings,
+                query=description, required_tags=const.PREVIEW_TAGS, reserve=True,
+            )
+            reserves[order] = [
+                make_row(order, block, candidate)
+                for candidate in candidates if const.DURATION_MIN in candidate
+            ]
+    return rows, missing, extras, reserves
