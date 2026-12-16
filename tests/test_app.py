@@ -5,6 +5,7 @@ from pathlib import Path
 from streamlit.testing.v1 import AppTest
 
 import event_reporting
+from tests import constants as sample
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -28,12 +29,13 @@ def test_form_runs_fallback_and_requests_missing_duration(tmp_path, monkeypatch)
     app.text_area[0].set_value("Свадьба. Без алкоголя.")
     app.button[0].click().run()
     assert not app.exception
-    assert "Сколько минут" in app.warning[0].value
-    assert len(log.read_text(encoding="utf-8").splitlines()) == 2
+    assert sample.ASK_DURATION in app.warning[0].value
+    assert len(log.read_text(encoding=sample.UTF8).splitlines()) == 2
 
 
-def test_host_confirms_replaces_skips_and_finishes(monkeypatch):
+def test_host_confirms_replaces_skips_and_finishes(tmp_path, monkeypatch):
     shown = []
+    monkeypatch.setattr(event_reporting, "LOG", tmp_path / sample.JOURNAL_FILE)
     monkeypatch.setenv("GIGACHAT_TOKEN", "")
     monkeypatch.setattr(event_reporting, "log_analysis", lambda *args, **kwargs: None)
     monkeypatch.setattr(

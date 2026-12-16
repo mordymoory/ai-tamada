@@ -5,11 +5,16 @@ from inspect import signature
 from pathlib import Path
 from uuid import uuid4
 
+import pandas as pd
 import streamlit as st
 
+import constants as const
+import messages as msg
+from config import ConfigError
 from event_analysis import analyze_event, load_config
+import event_reporting
 from event_reporting import log_analysis, log_block_shown
-from knowledge import KnowledgeError, NO_RESULTS
+from knowledge import KnowledgeError
 from scenario_preview import build_scenario
 
 
@@ -59,9 +64,10 @@ def show_timeline(rows):
                 unsafe_allow_html=True)
 
 
-def show_preview(rows, missing, planned):
-    st.header("Предварительный сценарий")
-    total = sum(row["duration_min"] for row in rows)
+def show_preview(rows, missing, extras, planned):
+    st.header(msg.PREVIEW_TITLE)
+    table = pd.DataFrame.from_records(rows, columns=tuple(const.PREVIEW_COLUMNS))
+    total = int(table[const.DURATION_MIN].sum())
     st.markdown(
         f'<dl class="cue-time-panel">'
         f'<div><dt>По плану</dt><dd>{planned} <small>мин.</small></dd></div>'
@@ -69,29 +75,40 @@ def show_preview(rows, missing, planned):
         unsafe_allow_html=True,
     )
     if total > planned:
-        st.warning(f"Сценарий длиннее плана на {total - planned} мин.")
+        over = total - planned
+        st.warning(msg.OVER_PLAN.format(over))
+        longest = sorted(rows, key=lambda row: row[const.DURATION_MIN], reverse=True)
+        for row in longest[:const.MAX_ADJUSTMENTS]:
+            st.write(msg.SHORTEN_BLOCK.format(
+                row[const.TITLE], row[const.CARD_ID], row[const.DURATION_MIN]
+            ))
     elif total < planned:
-        st.info(f"До запланированного времени осталось {planned - total} мин.")
+        st.info(msg.UNDER_PLAN.format(planned - total))
+        if not extras:
+            st.write(msg.NO_EXTRA_BLOCKS)
+        for card in extras:
+            st.write(msg.ADD_BLOCK.format(
+                card[const.TITLE], card[const.ID], card[const.DURATION_MIN]
+            ))
     if missing:
-        st.warning("Нет карточек с указанным временем для блоков: " + ", ".join(missing) + ".")
+        st.warning(msg.MISSING_BLOCKS.format(const.LIST_SEPARATOR.join(missing)))
 
+    st.dataframe(
+        table,
+        column_order=tuple(const.PREVIEW_COLUMNS),
+        column_config=const.PREVIEW_COLUMNS,
+        hide_index=True,
+    )
     st.subheader("Порядок блоков")
     st.caption("Раскройте блок, чтобы увидеть подсказку ведущему.")
     show_timeline(rows)
-    with st.expander("Сценарий в таблице"):
-        st.dataframe(
-            rows,
-            column_order=("order", "type", "title", "duration_min"),
-            column_config={
-                "order": "№",
-                "type": "Блок",
-                "title": "Карточка",
-                "duration_min": "Минуты",
-            },
-            hide_index=True,
-        )
-    st.caption("Подборка подходит для детей и не требует алкоголя, музыки или микрофона. "
-               "Сверьте карточки с остальными пожеланиями перед праздником.")
+    with st.expander(msg.HOST_HINTS):
+        for row in rows:
+            st.write(msg.CARD_HEADING.format(row[const.ORDER], row[const.TITLE], row[const.CARD_ID]))
+            st.write(row[const.SAY_TEXT])
+    st.caption(msg.PREVIEW_NOTE)
+
+    return rows
 
 
 def show_current_in_log(session):
@@ -103,7 +120,7 @@ def show_current_in_log(session):
 
 
 def start_scenario():
-    session = st.session_state["scenario"]
+    session = st.session_state[const.RUN_STATE]
     session.update(
         remaining=list(session["rows"]),
         alternatives={order: list(rows) for order, rows in session["reserves"].items()},
@@ -112,12 +129,13 @@ def start_scenario():
         skipped=0,
         paused=False,
         offer_skip=False,
+        summary=None,
     )
     show_current_in_log(session)
 
 
 def advance_scenario(skip=False):
-    session = st.session_state["scenario"]
+    session = st.session_state[const.RUN_STATE]
     row = session["remaining"].pop(0)
     if skip:
         session["skipped"] += 1
@@ -130,17 +148,17 @@ def advance_scenario(skip=False):
 
 
 def repeat_block():
-    session = st.session_state["scenario"]
+    session = st.session_state[const.RUN_STATE]
     session["paused"] = False
     show_current_in_log(session)
 
 
 def pause_scenario():
-    st.session_state["scenario"]["paused"] = True
+    st.session_state[const.RUN_STATE]["paused"] = True
 
 
 def replace_block():
-    session = st.session_state["scenario"]
+    session = st.session_state[const.RUN_STATE]
     remaining = session["remaining"]
     candidates = session["alternatives"][remaining[0]["order"]]
     if candidates:
@@ -171,7 +189,7 @@ def show_host(session):
         if paused:
             st.info("Сценарий на паузе.")
         controls = st.columns(5)
-        controls[0].button("Далее", on_click=advance_scenario, disabled=paused, type="primary")
+        controls[0].button("Далее", key=const.NEXT_KEY, on_click=advance_scenario, disabled=paused, type="primary")
         controls[1].button("Стоп", on_click=pause_scenario, disabled=paused)
         controls[2].button("Продолжить" if paused else "Повтори", on_click=repeat_block)
         controls[3].button("Заново", on_click=start_scenario)
@@ -182,6 +200,20 @@ def show_host(session):
     else:
         st.success(f"Проведено блоков: {session['completed']} из {len(session['rows'])}. "
                    f"Пропущено: {session['skipped']}.")
+        if session["summary"] is None:
+            summary_args = dict(
+                planned_minutes=planned, actual_minutes=completed_minutes,
+                block_count=session["completed"], run_id=session["run_id"],
+            )
+            try:
+                # После окончания сохраняем сводку из фактических итогов показа.
+                session["summary"] = event_reporting.summarize(
+                    **summary_args, journal_path=event_reporting.LOG,
+                )
+            except OSError:
+                session["summary"] = event_reporting.summarize(**summary_args, token=const.EMPTY_TEXT)
+                st.caption(msg.SUMMARY_SAVE_ERROR)
+        st.text(session["summary"])
         st.button("Заново", on_click=start_scenario)
 
     totals = st.columns(3)
@@ -199,15 +231,18 @@ def show_host(session):
 
 def prepare_scenario(event):
     if not event.strip():
-        st.warning("Добавьте описание праздника: например, «День рождения на 20 минут».")
+        st.warning(msg.EMPTY_DESCRIPTION)
         return
 
     try:
-        with st.spinner("Разбираем описание праздника…"):
+        with st.spinner(msg.BUILDING):
             settings = load_config()
             result = analyze_event(event, settings=settings)
+    except ConfigError as error:
+        st.error(str(error))
+        return
     except (OSError, ValueError, KeyError, TypeError):
-        st.error("Не удалось прочитать настройки проекта. Проверьте config.json.")
+        st.error(msg.CONFIG_LOAD_ERROR)
         return
 
     run_id = uuid4().hex
@@ -216,40 +251,42 @@ def prepare_scenario(event):
     except OSError:
         st.caption("Локальный журнал недоступен.")
 
-    if result.status != "ready":
+    if result.status != const.READY:
         st.warning(result.message)
         return
     try:
         with st.spinner("Подбираем карточки и считаем минуты…"):
-            rows, missing, reserves = build_scenario(event, result.event_type, result.duration_min, settings)
+            rows, missing, extras, reserves = build_scenario(
+                event, result.event_type, result.duration_min, settings,
+            )
     except (OSError, KnowledgeError):
-        st.error("Не удалось загрузить базу карточек. Проверьте data/knowledge.json и knowledge.sha256.")
+        st.error(msg.DATABASE_ERROR)
         return
     if not rows:
-        st.warning(f"{NO_RESULTS}. Попробуйте уточнить описание праздника.")
+        st.warning(msg.NO_MATCH_HINT.format(const.NO_RESULTS))
         return
-    st.session_state["scenario"] = dict(
-        rows=rows, missing=missing, reserves=reserves, result=result, run_id=run_id,
+    st.session_state[const.RUN_STATE] = dict(
+        rows=rows, missing=missing, extras=extras, reserves=reserves, result=result, run_id=run_id,
     )
 
 
 def main():
-    st.set_page_config(page_title="ИИ-тамада", layout="wide")
+    st.set_page_config(page_title=const.APP_TITLE, layout="wide")
     show_opening()
     st.markdown('<div id="create"></div>', unsafe_allow_html=True)
     st.header("Опишите праздник")
-    st.caption("Укажите тип события, длительность и ограничения.")
-    with st.form("event_form"):
+    with st.form(const.EVENT_FORM):
         event = st.text_area(
-            "Описание праздника",
-            placeholder="Семейный день рождения на 20 минут. Будут дети. Без музыки.",
+            msg.EVENT_LABEL,
+            placeholder=msg.EVENT_EXAMPLE,
+            help=msg.EVENT_HELP,
         )
-        submitted = st.form_submit_button("Собрать сценарий", type="primary")
+        submitted = st.form_submit_button(msg.SUBMIT_BUTTON, type=const.PRIMARY_BUTTON)
     if submitted:
-        st.session_state.pop("scenario", None)
+        st.session_state.pop(const.RUN_STATE, None)
         prepare_scenario(event)
 
-    session = st.session_state.get("scenario")
+    session = st.session_state.get(const.RUN_STATE)
     if session is None:
         return
     if "remaining" in session:
@@ -258,12 +295,12 @@ def main():
 
     result = session["result"]
     st.caption("Разбор через GigaChat" if result.source == "base" else "Локальный разбор по ключевым словам")
-    st.write(f"Тип праздника: **{result.event_type}**.")
+    st.write(msg.EVENT_HEADING.format(result.event_type))
     if result.constraints:
-        st.text("Ограничения: " + "; ".join(result.constraints))
-    show_preview(session["rows"], session["missing"], result.duration_min)
-    st.button("Подтвердить сценарий", on_click=start_scenario, type="primary")
+        st.text(const.CONSTRAINTS_LABEL + const.CONSTRAINT_SEPARATOR.join(result.constraints))
+    show_preview(session["rows"], session["missing"], session["extras"], result.duration_min)
+    st.button("Подтвердить сценарий", key=const.START_KEY, on_click=start_scenario, type="primary")
 
 
-if __name__ == "__main__":
+if __name__ == const.MAIN_MODULE:
     main()

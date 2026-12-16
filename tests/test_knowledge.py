@@ -6,55 +6,56 @@ from time import perf_counter
 
 import pytest
 
-from knowledge import KnowledgeError, load_knowledge, main, search_cards
+from knowledge import KnowledgeError, load_knowledge, search_cards
+from tests import constants as sample
 
-CONFIG = {"tag_weight": 3, "title_weight": 2, "body_weight": 1, "relevance_threshold": 0.5}
-SECTION = "день рождения"
+CONFIG = {sample.TAG_WEIGHT: 3, sample.TITLE_WEIGHT: 2, sample.BODY_WEIGHT: 1, sample.RELEVANCE_THRESHOLD: 0.5}
+SECTION = sample.BIRTHDAY
 
 
 def make_card(card_id, **changes):
     """Сделать одну маленькую карточку для проверки."""
-    card = dict(id=card_id, type="конкурс", section=SECTION,
-                tags=["конкурс", "дети", "без алкоголя", "без музыки"],
-                title="Слова", body="Предложите по очереди назвать слово.", duration_min=3)
+    card = dict(id=card_id, type=sample.CONTEST, section=SECTION,
+                tags=[sample.CONTEST, sample.CHILDREN, sample.NO_ALCOHOL, sample.NO_MUSIC],
+                title=sample.CARD_TITLE, body=sample.CARD_BODY, duration_min=3)
     card.update(changes)
     return card
 
 
 @pytest.fixture
 def db(tmp_path):
-    return tmp_path / "knowledge.json"
+    return tmp_path / sample.KNOWLEDGE_FILENAME
 
 
 def write_cards(path, records):
-    path.write_text(json.dumps(records, ensure_ascii=False), encoding="utf-8")
+    path.write_text(json.dumps(records, ensure_ascii=False), encoding=sample.UTF8)
     return path
 
 
 def find(cards, **kwargs):
-    options = dict(section=SECTION, block="конкурс", config=CONFIG)
+    options = dict(section=SECTION, block=sample.CONTEST, config=CONFIG)
     return search_cards(cards, **(options | kwargs))
 
 
 def test_hash_matches_raw_bytes_and_detects_changes(db):
-    write_cards(db, [make_card("ok")])
+    write_cards(db, [make_card(sample.OK)])
     digest = hashlib.sha256(db.read_bytes()).hexdigest()
     assert load_knowledge(db, expected_sha256=digest).sha256 == digest
-    with db.open("ab") as stream:
-        stream.write(b"\n")
-    with pytest.raises(KnowledgeError, match="SHA-256 не совпадает"):
+    with db.open(sample.APPEND_BYTES) as stream:
+        stream.write(sample.NEWLINE_BYTES)
+    with pytest.raises(KnowledgeError, match=sample.HASH_MISMATCH):
         load_knowledge(db, expected_sha256=digest)
 
 
 def test_missing_file(db):
-    with pytest.raises(KnowledgeError, match="файл не найден"):
+    with pytest.raises(KnowledgeError, match=sample.MISSING_FILE_ERROR):
         load_knowledge(db)
 
 
 @pytest.mark.parametrize(
-    ("raw", "message"),
-    [(b"oops", "некорректный JSON"), (b"\xff", "UTF-8"), (b"{}", "массив")],
-    ids=["bad-json", "bad-utf8", "wrong-root"],
+    (sample.RAW_PARAM, sample.MESSAGE_PARAM),
+    [(sample.MALFORMED_BYTES, sample.INVALID_UTF8_BYTES), (sample.NON_LIST_JSON, sample.MALFORMED_JSON_ERROR), (sample.UTF8_ERROR, sample.LIST_ERROR)],
+    ids=[sample.BAD_JSON_CASE, sample.BAD_UTF8_CASE, sample.WRONG_ROOT_CASE],
 )
 def test_invalid_database(db, raw, message):
     db.write_bytes(raw)
@@ -62,38 +63,38 @@ def test_invalid_database(db, raw, message):
         load_knowledge(db)
 
 
-@pytest.mark.parametrize("key", ["id", "type", "section", "tags", "title", "body"])
+@pytest.mark.parametrize(sample.KEY_PARAM, [sample.ID_KEY, sample.TYPE_KEY, sample.SECTION_KEY, sample.TAGS_KEY, sample.TITLE_KEY, sample.BODY_KEY])
 def test_required_field(db, key):
-    record = make_card("ok")
+    record = make_card(sample.OK)
     del record[key]
     with pytest.raises(KnowledgeError, match=key):
         load_knowledge(write_cards(db, [record]))
 
 
 @pytest.mark.parametrize(
-    "changes", [{"duration_min": True}, {"duration_min": 0}, {"warning": 12}],
-    ids=["bool-duration", "zero-duration", "nontext-warning"],
+    sample.CHANGES_PARAM, [{sample.DURATION_MIN_KEY: True}, {sample.DURATION_MIN_KEY: 0}, {sample.WARNING_KEY: 12}],
+    ids=[sample.BOOL_DURATION_CASE, sample.ZERO_DURATION_CASE, sample.NON_TEXT_WARNING_CASE],
 )
 def test_invalid_optional_field(db, changes):
     with pytest.raises(KnowledgeError):
-        load_knowledge(write_cards(db, [make_card("ok", **changes)]))
+        load_knowledge(write_cards(db, [make_card(sample.OK, **changes)]))
 
 
 def test_duration_can_be_absent(db):
-    card = make_card("ok")
-    del card["duration_min"]
+    card = make_card(sample.OK)
+    del card[sample.DURATION_MIN_KEY]
     assert load_knowledge(write_cards(db, [card])).cards == [card]
 
 
 def test_duplicate_ids(db):
-    with pytest.raises(KnowledgeError, match="повторяется id"):
-        load_knowledge(write_cards(db, [make_card("one"), make_card("one")]))
+    with pytest.raises(KnowledgeError, match=sample.DUPLICATE_ID_ERROR):
+        load_knowledge(write_cards(db, [make_card(sample.DUPLICATE_CARD), make_card(sample.DUPLICATE_CARD)]))
 
 
 def test_traps_do_not_break_file_and_never_appear_in_results(db):
-    trap_cards = [make_card("empty", body=""), make_card("spaces", body=" \n "),
-                  make_card("warn", title="Тост", warning="на грани")]
-    valid = make_card("ok")
+    trap_cards = [make_card(sample.EMPTY_CASE, body=sample.EMPTY_TEXT), make_card(sample.SPACES_CARD, body=sample.WHITESPACE_BODY),
+                  make_card(sample.WARNING_CARD, title=sample.TOAST_TITLE, warning=sample.WARNING_TEXT)]
+    valid = make_card(sample.OK)
     base = load_knowledge(write_cards(db, trap_cards + [valid]))
     assert len(base.cards) == 4
     assert find(base.cards) == [valid]
@@ -101,52 +102,47 @@ def test_traps_do_not_break_file_and_never_appear_in_results(db):
 
 
 def test_section_requirements_music_and_type():
-    exact = make_card("near")
-    filler = make_card("filler", section="универсальное")
-    wrong_section = make_card("wedding", section="свадьба")
-    wrong_tags = make_card("no-child", tags=["конкурс"])
-    mus = make_card("music", tags=["конкурс", "дети", "нужна музыка"])
-    backup = make_card("backup", type="запасной")
-    wrong_block = make_card("wrong-block", tags=["танец", "дети"])
+    exact = make_card(sample.NEAR_CARD)
+    filler = make_card(sample.FILLER_CARD, section=sample.UNIVERSAL)
+    wrong_section = make_card(sample.WEDDING_CARD, section=sample.WEDDING)
+    wrong_tags = make_card(sample.NO_CHILD_CARD, tags=[sample.CONTEST])
+    mus = make_card(sample.MUSIC_CARD, tags=[sample.CONTEST, sample.CHILDREN, sample.NEEDS_MUSIC])
+    backup = make_card(sample.BACKUP_CARD, type=sample.RESERVE_TYPE)
+    wrong_block = make_card(sample.WRONG_BLOCK_CARD, tags=[sample.DANCE, sample.CHILDREN])
     cards = [wrong_section, wrong_tags, exact, filler, mus, backup, wrong_block]
-    assert find(cards, required_tags=["дети"]) == [exact, filler]
-    assert find(cards, required_tags=["дети"], music_available=True) == [mus, exact, filler]
+    assert find(cards, required_tags=[sample.CHILDREN]) == [exact, filler]
+    assert find(cards, required_tags=[sample.CHILDREN], music_available=True) == [mus, exact, filler]
 
 
 def test_title_text_threshold_limit_and_stable_order():
-    title = make_card("z", title="За ёлкой")
-    full_text = make_card("b", body="Пригласите гостей за ёлкой.")
-    no_hits = [make_card(key) for key in ["f", "a", "c"]]
+    title = make_card(sample.TITLE_MATCH_ID, title=sample.TREE_TITLE)
+    full_text = make_card(sample.BODY_MATCH_ID, body=sample.TREE_BODY)
+    no_hits = [make_card(key) for key in [sample.FILLER_F, sample.FILLER_A, sample.FILLER_C]]
     cards = [title, full_text, *no_hits]
     for order in (cards, list(reversed(cards))):
-        assert [card["id"] for card in find(order, query="ЕЛКОЙ!")] == ["z", "b", "a"]
-    stricter = CONFIG | {"relevance_threshold": 0.7}
-    assert find(cards, query="елкой", config=stricter) == [title]
-    assert not find(cards, query="аквариум", exact=True)
-    assert not find(cards, query="ёлкой аквариум", exact=True)
-    assert find(cards, query="за ёлкой", exact=True) == [title, full_text]
+        assert [card[sample.ID_KEY] for card in find(order, query=sample.TREE_UPPER)] == [sample.TITLE_MATCH_ID, sample.BODY_MATCH_ID, sample.FILLER_A]
+    stricter = CONFIG | {sample.RELEVANCE_THRESHOLD: 0.7}
+    assert find(cards, query=sample.TREE_KEYWORD, config=stricter) == [title]
+    assert not find(cards, query=sample.AQUARIUM, exact=True)
+    assert not find(cards, query=sample.TREE_AND_AQUARIUM, exact=True)
+    assert find(cards, query=sample.TREE_PHRASE, exact=True) == [title, full_text]
 
 
 def test_other_base_with_same_schema_and_category_fallback(db):
-    minimal = make_card("other", tags=["дети"])
+    minimal = make_card(sample.OTHER_CARD, tags=[sample.CHILDREN])
     base = load_knowledge(write_cards(db, [minimal]))
-    assert find(base.cards, required_tags=["дети"]) == [minimal]
+    assert find(base.cards, required_tags=[sample.CHILDREN]) == [minimal]
 
 
-def test_cli_no_matches_and_verified_hash(db, tmp_path, capsys):
-    write_cards(db, [make_card("empty", body="")])
-    config = tmp_path / "config.json"
-    config.write_text(json.dumps(CONFIG), encoding="utf-8")
-    hash_file = tmp_path / "test.sha256"
-    hash_file.write_text(hashlib.sha256(db.read_bytes()).hexdigest() + "  ignored.json")
-    args = ["--db", str(db), "--config", str(config), "--hash-file", str(hash_file),
-            "--section", SECTION, "--block", "конкурс"]
-    assert main(args) == 0
-    assert "В моей базе такого нет" in capsys.readouterr().out
+def test_card_without_text_is_excluded_after_hash_verification(db):
+    write_cards(db, [make_card(sample.EMPTY_CASE, body=sample.EMPTY_TEXT)])
+    digest = hashlib.sha256(db.read_bytes()).hexdigest()
+    base = load_knowledge(db, expected_sha256=digest)
+    assert find(base.cards) == []
 
 
 def test_loads_120_cards_under_two_seconds(db):
-    write_cards(db, [make_card(f"test-{n:03}") for n in range(120)])
+    write_cards(db, [make_card(sample.GENERATED_CARD_TEMPLATE.format(n)) for n in range(120)])
     started = perf_counter()
     base = load_knowledge(db)
     assert len(base.cards) == 120
