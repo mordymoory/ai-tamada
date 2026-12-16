@@ -1,15 +1,37 @@
-import json
+"""Сборка таблицы из выбранных карточек и расчёт времени."""
+
+from pathlib import Path
+
 import pandas as pd
+
+from knowledge import KnowledgeError, load_knowledge
+
+
+ROOT = Path(__file__).resolve().parent
+DATABASE = ROOT / "data" / "knowledge.json"
+HASH_FILE = ROOT / "knowledge.sha256"
+COLUMNS = ("тип", "название", "минуты", "реплика", "card_id")
+SAFE_TAGS = {"дети", "без алкоголя", "без пошлости", "без микрофона", "без музыки"}
+BLOCK_TAGS = {"встреча", "тост", "конкурс", "перерыв", "танец", "финал"}
+FORBIDDEN_TAGS = {"политика", "здоровье", "религия", "национальность"}
+MAX_SUGGESTIONS = 2
 
 
 def load_cards():
-    with open("knowledge.json", "r", encoding="utf-8") as f:
-        return json.load(f)
+    parts = HASH_FILE.read_text(encoding="utf-8").split(maxsplit=1)
+    if not parts:
+        raise KnowledgeError("Файл контрольной суммы пуст.")
+    return load_knowledge(DATABASE, expected_sha256=parts[0]).cards
 
 
 def is_bad_card(card):
     # пустая реплика
     if str(card.get("body", "")).strip() == "":
+        return True
+
+    # Для расчёта нужна реальная положительная длительность.
+    minutes = card.get("duration_min")
+    if type(minutes) is not int or minutes < 1:
         return True
 
     # предупреждение
@@ -18,7 +40,7 @@ def is_bad_card(card):
 
     # запрещённые теги
     tags = card.get("tags", [])
-    if "политика" in tags or "здоровье" in tags:
+    if FORBIDDEN_TAGS.intersection(tags):
         return True
 
     return False
@@ -51,7 +73,7 @@ def make_table(selected_ids, cards):
             "card_id": cid
         })
 
-    df = pd.DataFrame(rows, columns=["тип", "название", "минуты", "реплика", "card_id"])
+    df = pd.DataFrame(rows, columns=COLUMNS)
     return df, errors
 
 
@@ -73,8 +95,20 @@ def count_time(df, target):
 
 
 def suggest_fix(df, cards, target):
-    total, diff, status = count_time(df, target)
-    used = list(df["card_id"])
+    _, diff, _ = count_time(df, target)
+    used = set(df["card_id"])
+    by_id = {card["id"]: card for card in cards}
+    sections = {by_id[cid]["section"] for cid in used if cid in by_id}
+    sections.add("универсальное")
+    candidates = [
+        card for card in cards
+        if card["id"] not in used
+        and card["section"] in sections
+        and not is_bad_card(card)
+        and card["type"] != "запасной"
+        and SAFE_TAGS.issubset(card["tags"])
+        and "нужна музыка" not in card["tags"]
+    ]
     answers = []
 
     if diff == 0:
@@ -84,10 +118,7 @@ def suggest_fix(df, cards, target):
         # не хватает минут — ищем карточку из базы
         found_exact = False
 
-        for card in cards:
-            if card["id"] in used or is_bad_card(card):
-                continue
-
+        for card in candidates:
             if card["duration_min"] == diff:
                 answers.append(
                     "Добавить " + card["id"] + " («" + card["title"] + "», " +
@@ -98,9 +129,7 @@ def suggest_fix(df, cards, target):
         # если ровной нет — берём максимальную, что влезает в остаток
         if not found_exact:
             best = None
-            for card in cards:
-                if card["id"] in used or is_bad_card(card):
-                    continue
+            for card in candidates:
                 if card["duration_min"] <= diff:
                     if best is None or card["duration_min"] > best["duration_min"]:
                         best = card
@@ -118,7 +147,7 @@ def suggest_fix(df, cards, target):
         # перебор — можно убрать карточку или заменить на более короткую
         over = -diff
 
-        for i, row in df.iterrows():
+        for _, row in df.iterrows():
             if row["минуты"] == over:
                 answers.append(
                     "Убрать " + row["card_id"] + " («" + row["название"] + "»)"
@@ -126,14 +155,20 @@ def suggest_fix(df, cards, target):
 
         if len(answers) == 0:
             # ищем замену: карточку из сценария меняем на более короткую из базы
-            for i, row in df.iterrows():
+            for _, row in df.iterrows():
                 need = row["минуты"] - over
                 if need <= 0:
                     continue
-                for card in cards:
-                    if card["id"] in used or is_bad_card(card):
-                        continue
-                    if card["duration_min"] == need:
+                original = by_id.get(row["card_id"])
+                if original is None:
+                    continue
+                original_blocks = set(original["tags"]).intersection(BLOCK_TAGS)
+                for card in candidates:
+                    if (
+                        card["duration_min"] == need
+                        and card["type"] == original["type"]
+                        and original_blocks == set(card["tags"]).intersection(BLOCK_TAGS)
+                    ):
                         answers.append(
                             "Заменить " + row["card_id"] + " на " + card["id"] +
                             " («" + card["title"] + "»)"
@@ -143,7 +178,7 @@ def suggest_fix(df, cards, target):
     if len(answers) == 0:
         answers.append("Одной карточкой не исправить — нужна комбинация правок")
 
-    return answers
+    return answers[:MAX_SUGGESTIONS]
 
 
 if __name__ == "__main__":
