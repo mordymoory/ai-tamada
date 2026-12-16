@@ -60,7 +60,7 @@ def test_unknown_event():
     assert analyze_event(sample.PRINTER_QUERY, token=sample.EMPTY_TEXT).status == sample.UNKNOWN
 
 
-@pytest.mark.parametrize(sample.TEXT_PARAM, [sample.DASH_RANGE, sample.EN_DASH_RANGE, sample.FRACTIONAL_HOURS, sample.ZERO_MINUTES, sample.CONFLICTING_DURATIONS])
+@pytest.mark.parametrize(sample.TEXT_PARAM, [sample.DASH_RANGE, sample.EN_DASH_RANGE, sample.ZERO_MINUTES, sample.CONFLICTING_DURATIONS])
 def test_ambiguous_time_is_not_guessed(text):
     assert minutes_from_text(text) is None
 

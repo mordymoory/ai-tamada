@@ -314,14 +314,16 @@ class TestTime:
         ("45 мин.", 45), ("45мин", 45), ("5 ч", 300), ("24 часа", 1440),
         ("Юбилей, 40 гостей, 15 минут", 15), ("Свадьба в 2026 году на 60 минут", 60),
         ("ДЕНЬ РОЖДЕНИЯ НА 30 МИНУТ", 30),
+        ("1,5 часа", 90), ("1.5 часа", 90), ("полтора часа", 90),
+        ("Свадьба на 1ч30мин", 90), ("Свадьба на час", 60),
     ])
     def test_duration_from_text(self, text, expected):
         assert minutes_from_text(text) == expected
 
     @pytest.mark.parametrize("text", [
-        "", "без времени", "30-45 минут", "30 – 45 минут", "1,5 часа", "1.5 часа",
+        "", "без времени", "30-45 минут", "30 – 45 минут", "1,33 часа", "1ч–2ч",
         "0 минут", "0 часов", "25 часов", "1441 минут", "90 минут или 60 минут",
-        "полтора часа", "пятьдесят минут", "20 минут разминки и 40 минут застолья",
+        "пятьдесят минут", "20 минут разминки и 40 минут застолья",
         "-30 минут", "+30 минут",
     ])
     def test_no_guessing(self, text):
@@ -338,7 +340,8 @@ class TestTime:
     def test_no_duration_means_question_and_no_number(self):
         result = analyze_event("Свадьба для небольшой компании.", token="")
         assert (result.status, result.duration_min) == ("needs_duration", None)
-        assert result.message == "Сколько минут будет длиться праздник?"
+        assert "Сколько минут будет длиться праздник?" in result.message
+        assert "90 минут" in result.message
         assert CONFIG["default_minutes"] is None
 
     def test_model_cannot_supply_minutes(self):

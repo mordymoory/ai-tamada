@@ -1,5 +1,6 @@
 """Shared analysis for CLI and Streamlit. Minutes always come from the input."""
 
+from decimal import Decimal
 import http.client
 import json
 from queue import Empty, Queue
@@ -42,17 +43,29 @@ def contains(text, phrase):
 
 def minutes_from_text(text):
     # Reject ranges and multiple incompatible mentions rather than guessing.
-    matches = [
-        match for match in const.DURATION.finditer(text)
-        if not (match[const.HOURS_GROUP] and const.CLOCK_PREFIX.search(text[:match.start()]))
-    ]
-    if any(re.search(const.RANGE_PREFIX, text[:m.start()]) for m in matches):
-        return None
-    values = {
-        int(match[const.HOURS_GROUP] or 0) * const.MINUTES_PER_HOUR
-        + int(match[const.EXTRA_MINUTES_GROUP] or match[const.MINUTES_GROUP] or 0)
-        for match in matches
-    }
+    values = set()
+    for match in const.DURATION.finditer(text):
+        before = text[:match.start()]
+        hours = match[const.HOURS_GROUP]
+        if (hours or match[const.HOUR_AND_HALF_GROUP]) and const.CLOCK_PREFIX.search(before):
+            continue
+        if re.search(const.RANGE_PREFIX, before):
+            return None
+        after = text[match.end():]
+        separator = const.RANGE_SEPARATOR.match(after)
+        if separator and const.DURATION.match(after[separator.end():]):
+            return None
+        if match[const.ONE_HOUR_GROUP]:
+            values.add(const.MINUTES_PER_HOUR)
+        elif match[const.HOUR_AND_HALF_GROUP]:
+            values.add(const.MINUTES_PER_HOUR + const.MINUTES_PER_HOUR // 2)
+        elif hours:
+            minutes = Decimal(hours.replace(",", ".")) * const.MINUTES_PER_HOUR
+            if minutes != int(minutes):
+                return None
+            values.add(int(minutes) + int(match[const.EXTRA_MINUTES_GROUP] or 0))
+        else:
+            values.add(int(match[const.MINUTES_GROUP]))
     value = next(iter(values)) if len(values) == 1 else None
     return value if value and value <= const.MAX_EVENT_MINUTES else None
 
