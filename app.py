@@ -1,5 +1,7 @@
 """Форма и предварительный просмотр сценария в Streamlit."""
 
+from html import escape
+from pathlib import Path
 from uuid import uuid4
 
 import pandas as pd
@@ -13,6 +15,56 @@ from event_reporting import log_analysis
 from knowledge import KnowledgeError
 from scenario_preview import build_preview
 from presenter_run import PresenterRun
+
+
+STYLESHEET = Path(__file__).with_name("streamlit_ui.css")
+HERO = """
+<section class="cue-hero">
+  <h1>ИИ-тамада</h1>
+  <p>Соберите сценарий праздника и проверьте, на сколько минут он рассчитан.</p>
+  <svg class="cue-hero-art" viewBox="0 0 400 246" fill="none" aria-hidden="true">
+    <g transform="translate(78 30) rotate(-12 152 96)">
+      <rect x="4" y="7" width="237" height="155" rx="14" fill="#bb98ee"/>
+      <path d="M22 37h201M22 130h201" stroke="#38204a" stroke-dasharray="3 7"/>
+      <path d="M24 99h25l12-30 14 53 12-29h118" stroke="#38204a" stroke-width="3"/>
+    </g>
+    <g transform="translate(174 113) rotate(12 100 48)">
+      <path d="M16 0h175a14 14 0 0 1 14 14v16a16 16 0 0 0 0 32v16a14 14 0 0 1-14 14H16A14 14 0 0 1 2 78V62a16 16 0 0 0 0-32V14A14 14 0 0 1 16 0Z" fill="#f3bf98"/>
+      <path d="M153 9v74" stroke="#573550" stroke-dasharray="3 5"/>
+      <path d="M38 31h74M38 48h51M38 65h64" stroke="#573550" stroke-width="3"/>
+    </g>
+  </svg>
+</section>
+"""
+
+
+def show_timeline(rows):
+    """Показать карточки ведущего списком, который помещается и на телефоне."""
+    items = []
+    for row in rows:
+        number = row["order"]
+        kind = escape(row["type"].capitalize())
+        title = escape(row["title"])
+        minutes = row["duration_min"]
+        script = escape(row["say_text"]).replace("\n", "<br>")
+        card_id = escape(row["card_id"])
+        items.append(f"""
+<li>
+  <details>
+    <summary>
+      <span class="cue-n">{number:02d}</span>
+      <span class="cue-name"><span class="cue-kind">{kind}</span><strong>{title}</strong></span>
+      <span class="cue-duration">{minutes} мин.
+        <svg class="cue-chevron" viewBox="0 0 16 16" aria-hidden="true">
+          <path d="m3 6 5 5 5-5" fill="none" stroke="currentColor" stroke-width="1.5"/>
+        </svg>
+      </span>
+    </summary>
+    <p class="cue-script">{script}<small>Карточка {card_id}</small></p>
+  </details>
+</li>""")
+    st.markdown('<ol class="cue-list" role="list">' + "".join(items) + "</ol>",
+                unsafe_allow_html=True)
 
 
 def show_preview(event, result, settings):
