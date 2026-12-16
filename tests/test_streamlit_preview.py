@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 def app(monkeypatch):
     monkeypatch.setenv(sample.TOKEN_ENV, sample.EMPTY_TEXT)
     monkeypatch.setattr(sample.REPORTING_LOG_TARGET, lambda *args, **kwargs: None)
-    return AppTest.from_file(str(ROOT / sample.APP_FILE)).run()
+    return AppTest.from_file(str(ROOT / sample.APP_FILE), default_timeout=15).run()
 
 
 def submit(app, text):

@@ -8,8 +8,9 @@ import pytest
 
 import scenario_preview
 from event_analysis import analyze_event, load_config
-from knowledge import BLOCKS, KnowledgeError, load_knowledge
-from scenario_preview import PREVIEW_TAGS, build_preview
+from knowledge import KnowledgeError, load_knowledge
+from constants import BLOCKS, PREVIEW_TAGS
+from scenario_preview import build_preview
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -29,9 +30,9 @@ def test_preview_is_repeatable_and_preserves_card_fields(cards, number):
     result = analyze_event(text, settings=settings, token="")
     assert result.status == "ready"
     args = text, result.event_type, result.duration_min, settings
-    rows, missing = build_preview(*args)
+    rows, missing, extras = build_preview(*args)
     assert not missing
-    assert build_preview(*args) == (rows, missing)
+    assert build_preview(*args) == (rows, missing, extras)
     assert [row["type"] for row in rows] == list(BLOCKS)
     for order, row in enumerate(rows, start=1):
         card = cards[row["card_id"]]
@@ -45,8 +46,9 @@ def test_preview_is_repeatable_and_preserves_card_fields(cards, number):
 @pytest.fixture
 def small_base(tmp_path, monkeypatch):
     """Подменяем только каталог данных. Загрузка, контроль хеша и поиск настоящие."""
-    monkeypatch.setattr(scenario_preview, "ROOT", tmp_path)
     path = tmp_path / "data/knowledge.json"
+    monkeypatch.setattr(scenario_preview, "KNOWLEDGE_FILE", path)
+    monkeypatch.setattr(scenario_preview, "HASH_FILE", tmp_path / "knowledge.sha256")
     path.parent.mkdir()
 
     def write(records):
@@ -61,7 +63,7 @@ def small_base(tmp_path, monkeypatch):
 def test_equal_distance_favors_shorter_plan_even_if_longer_card_ranks_first(cards, small_base):
     # «Настроение в цвете» (4 мин) выше в поиске, «Приветствие…» (2 мин) укладывается.
     small_base([cards["dr-08"], cards["dr-01"]])
-    rows, missing = build_preview("Настроение в цвете", "день рождения", 3, load_config())
+    rows, missing, extras = build_preview("Настроение в цвете", "день рождения", 3, load_config())
     assert [row["card_id"] for row in rows] == ["dr-01"]
     assert missing == list(BLOCKS[1:])
 
@@ -70,7 +72,7 @@ def test_no_timed_card_means_no_preview(cards, small_base):
     card = cards["dr-01"].copy()
     del card["duration_min"]
     small_base([card])
-    rows, missing = build_preview("День рождения", "день рождения", 20, load_config())
+    rows, missing, extras = build_preview("День рождения", "день рождения", 20, load_config())
     assert not rows
     assert missing == list(BLOCKS)
 
