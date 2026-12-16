@@ -1,5 +1,6 @@
 """Загрузка и поиск карточек локальной базы «ИИ-тамады»."""
 
+import argparse
 import hashlib
 import json
 import math
@@ -9,7 +10,7 @@ from pathlib import Path
 
 import constants as const
 import messages as msg
-from config import KNOWLEDGE_FILE
+from config import CONFIG_FILE, KNOWLEDGE_FILE
 from text_normalization import normalize
 
 
@@ -159,3 +160,48 @@ def search_cards(cards, *, section, block, config, query=const.EMPTY_TEXT, requi
 
     matches.sort(key=lambda result: result[:-1])
     return [card for _, _, _, card in matches[:const.MAX_CARDS_PER_BLOCK]]
+
+
+def main(argv=None):
+    """Проверить загрузку и поиск из консоли, без Streamlit и GigaChat."""
+    parser = argparse.ArgumentParser(description="Загрузка и поиск карточек ИИ-тамады")
+    parser.add_argument("--db", default=KNOWLEDGE_FILE)
+    parser.add_argument("--config", default=CONFIG_FILE)
+    parser.add_argument("--hash-file", help="Файл с ожидаемым SHA-256 (первое слово)")
+    parser.add_argument("--section", required=True)
+    parser.add_argument("--block", required=True, choices=const.BLOCKS)
+    parser.add_argument("--query", default="")
+    parser.add_argument("--require", action="append", default=[], help="Обязательная метка")
+    parser.add_argument("--music", action="store_true", help="Музыка доступна")
+    parser.add_argument("--exact", action="store_true", help="Искать по словам, не только меткам")
+    args = parser.parse_args(argv)
+    try:
+        expected = None
+        if args.hash_file:
+            parts = _read_bytes(args.hash_file, "Файл хеша").decode(const.TEXT_ENCODING).split()
+            if not parts:
+                raise KnowledgeError("Файл хеша пуст.")
+            expected = parts[0]
+        base = load_knowledge(args.db, expected_sha256=expected)
+        config = _decode_json(_read_bytes(args.config, "Конфиг"), "Конфиг")
+        if not isinstance(config, dict):
+            raise KnowledgeError("Конфиг: в корне JSON должен быть объект.")
+        result = search_cards(
+            base.cards, section=args.section, block=args.block, config=config,
+            query=args.query, required_tags=args.require,
+            music_available=args.music, exact=args.exact,
+        )
+    except (KnowledgeError, UnicodeError) as error:
+        parser.error(str(error))
+    print(f"Карточек в файле: {len(base.cards)}. SHA-256: {base.sha256}")
+    if not result:
+        print(const.NO_RESULTS)
+    for card in result:
+        minutes = card.get("duration_min", "не указано")
+        duration = f"{minutes} мин" if isinstance(minutes, int) else minutes
+        print(f"{card['id']} | {card['section']} | {card['title']} | {duration}")
+    return const.EXIT_SUCCESS
+
+
+if __name__ == const.MAIN_MODULE:
+    raise SystemExit(main())

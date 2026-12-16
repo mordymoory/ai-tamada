@@ -48,6 +48,7 @@ DURATION = re.compile(
     r"(?:\s+(?P<extra_minutes>\d{1,3})\s*(?:минут\w*|мин\.?)\b)?"
     r"|(?P<minutes>\d{1,4})\s*(?:минут\w*|мин\.?)\b)", re.I
 )
+CLOCK_PREFIX = re.compile(r"\b(?:в|к)\s+$", re.I)
 HOURS_GROUP = "hours"
 EXTRA_MINUTES_GROUP = "extra_minutes"
 MINUTES_GROUP = "minutes"

@@ -42,7 +42,10 @@ def contains(text, phrase):
 
 def minutes_from_text(text):
     # Reject ranges and multiple incompatible mentions rather than guessing.
-    matches = list(const.DURATION.finditer(text))
+    matches = [
+        match for match in const.DURATION.finditer(text)
+        if not (match[const.HOURS_GROUP] and const.CLOCK_PREFIX.search(text[:match.start()]))
+    ]
     if any(re.search(const.RANGE_PREFIX, text[:m.start()]) for m in matches):
         return None
     values = {

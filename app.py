@@ -82,7 +82,12 @@ def show_preview(event, result, settings):
     table = pd.DataFrame.from_records(rows, columns=tuple(const.PREVIEW_COLUMNS))
     total = int(table[const.DURATION_MIN].sum())
     planned = result.duration_min
-    st.write(msg.TIME_COMPARISON.format(planned, total))
+    st.markdown(
+        f'<dl class="cue-time-panel">'
+        f'<div><dt>По плану</dt><dd>{planned} <small>мин.</small></dd></div>'
+        f'<div><dt>В сценарии</dt><dd>{total} <small>мин.</small></dd></div></dl>',
+        unsafe_allow_html=True,
+    )
     if total > planned:
         over = total - planned
         st.warning(msg.OVER_PLAN.format(over))
@@ -108,6 +113,9 @@ def show_preview(event, result, settings):
         column_config=const.PREVIEW_COLUMNS,
         hide_index=True,
     )
+    st.subheader("Порядок блоков")
+    st.caption("Раскройте блок, чтобы увидеть подсказку ведущему.")
+    show_timeline(rows)
     with st.expander(msg.HOST_HINTS):
         for row in rows:
             st.write(msg.CARD_HEADING.format(row[const.ORDER], row[const.TITLE], row[const.CARD_ID]))
@@ -142,8 +150,9 @@ def show_presenter(run):
 
 def main():
     st.set_page_config(page_title=const.APP_TITLE)
-    st.title(const.APP_TITLE)
-    st.write(msg.INTRO)
+    st.markdown(f"<style>{STYLESHEET.read_text(encoding=const.TEXT_ENCODING)}</style>", unsafe_allow_html=True)
+    st.markdown(HERO, unsafe_allow_html=True)
+    st.header("Опишите праздник")
     with st.form(const.EVENT_FORM):
         event = st.text_area(
             msg.EVENT_LABEL,
