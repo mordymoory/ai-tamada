@@ -5,7 +5,9 @@
   "body_weight": 1,
   "ai_model": "GigaChat",
   "ai_temperature": 0,
+  "ai_max_tokens": 400,
   "timeout_sec": 15,
+  "default_minutes": null,
   "sections": [
     "день рождения",
     "свадьба",
@@ -44,7 +46,6 @@
       "классном часе"
     ]
   },
-  "default_minutes": null,
   "general_event_words": [
     "праздник",
     "праздника",

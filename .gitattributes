@@ -1,0 +1,2 @@
+# Preserve identical bytes for checksum verification on Windows.
+data/knowledge.json text eol=lf

@@ -5,15 +5,16 @@ from pathlib import Path
 
 import pytest
 from streamlit.testing.v1 import AppTest
+from tests import constants as sample
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
 @pytest.fixture
 def app(monkeypatch):
-    monkeypatch.setenv("GIGACHAT_TOKEN", "")
-    monkeypatch.setattr("event_reporting.log_analysis", lambda *args, **kwargs: None)
-    return AppTest.from_file(str(ROOT / "app.py")).run()
+    monkeypatch.setenv(sample.TOKEN_ENV, sample.EMPTY_TEXT)
+    monkeypatch.setattr(sample.REPORTING_LOG_TARGET, lambda *args, **kwargs: None)
+    return AppTest.from_file(str(ROOT / sample.APP_FILE)).run()
 
 
 def submit(app, text):
@@ -23,13 +24,13 @@ def submit(app, text):
 
 
 @pytest.mark.parametrize(
-    ("text", "message"),
+    (sample.TEXT_PARAM, sample.MESSAGE_PARAM),
     [
-        ("   ", "Добавьте описание"),
-        ("Семейный день рождения. Будут дети.", "Сколько минут"),
-        ("Сколько сейчас времени?", "Опиши мероприятие"),
+        (sample.SPACES, sample.ADD_DESCRIPTION),
+        (sample.FAMILY_NO_DURATION, sample.ASK_DURATION),
+        (sample.TIME_QUERY, sample.DESCRIBE_EVENT),
     ],
-    ids=["empty", "no-duration", "unknown-event"],
+    ids=[sample.EMPTY_CASE, sample.NO_DURATION_CASE, sample.UNKNOWN_EVENT_CASE],
 )
 def test_invalid_input(app, text, message):
     submit(app, text)
@@ -37,33 +38,50 @@ def test_invalid_input(app, text, message):
     assert not app.dataframe
 
 
-@pytest.mark.parametrize(("number", "planned"), [(1, 20), (2, 16)])
+@pytest.mark.parametrize((sample.NUMBER_PARAM, sample.PLANNED_PARAM), [(1, 20), (2, 16)])
 def test_control_examples_use_real_cards_and_correct_totals(app, number, planned):
     cards = {
-        card["id"]: card
-        for card in json.loads((ROOT / "data/knowledge.json").read_text(encoding="utf-8"))
+        card[sample.ID_KEY]: card
+        for card in json.loads((ROOT / sample.KNOWLEDGE_PATH).read_text(encoding=sample.UTF8))
     }
-    event = (ROOT / f"examples/test_event_{number}.txt").read_text(encoding="utf-8")
+    event = (ROOT / sample.CONTROL_PATH_TEMPLATE.format(number)).read_text(encoding=sample.UTF8)
     submit(app, event)
     table = app.dataframe[0].value
+    assert tuple(table.columns) == sample.SCENARIO_COLUMNS
     assert len(table) == 6
-    for row in table.to_dict("records"):
-        card = cards[row["card_id"]]
-        assert card["body"].strip()
-        assert not card.get("warning")
-        assert row["duration_min"] == card["duration_min"]
-    total = int(table["duration_min"].sum())
+    for row in table.to_dict(sample.RECORDS_FORMAT):
+        card = cards[row[sample.CARD_ID_KEY]]
+        assert card[sample.BODY_KEY].strip()
+        assert not card.get(sample.WARNING_KEY)
+        assert row[sample.DURATION_MIN_KEY] == card[sample.DURATION_MIN_KEY]
+        assert row[sample.SAY_TEXT_KEY] == card[sample.BODY_KEY]
+    total = int(table[sample.DURATION_MIN_KEY].sum())
     assert total == planned
-    summary = next(element.value for element in app.markdown if 'class="cue-time-panel"' in element.value)
-    assert f"<dt>По плану</dt><dd>{planned} " in summary
-    assert f"<dt>В сценарии</dt><dd>{total} " in summary
+    timing = next(element.value for element in app.markdown if 'class="cue-time-panel"' in element.value)
+    assert f"<dt>По плану</dt><dd>{planned} " in timing
+    assert f"<dt>В сценарии</dt><dd>{total} " in timing
     agenda = next(element.value for element in app.markdown if 'class="cue-list"' in element.value)
     assert agenda.count("<details>") == len(table)
-    assert all(card_id in agenda for card_id in table["card_id"])
+    assert all(card_id in agenda for card_id in table[sample.CARD_ID_KEY])
 
 
 def test_invalid_submission_clears_previous_preview(app):
-    submit(app, "День рождения на 20 минут. Будут дети.")
+    submit(app, sample.BIRTHDAY_20)
     assert app.dataframe
-    submit(app, "День рождения. Будут дети.")
+    submit(app, sample.BIRTHDAY_NO_DURATION)
     assert not app.dataframe
+
+def test_over_plan_uses_table_total_and_suggests_shortening(app):
+    submit(app, sample.ONE_MINUTE_BIRTHDAY)
+    total = int(app.dataframe[0].value[sample.DURATION_MIN_KEY].sum())
+    assert total > 1
+    assert sample.OVER_PLAN_MESSAGE.format(total - 1) in [item.value for item in app.warning]
+    assert any(item.value.startswith(sample.SHORTEN_HINT) for item in app.markdown)
+
+
+def test_under_plan_uses_table_total_and_suggests_extra_card(app):
+    submit(app, sample.LONG_BIRTHDAY)
+    total = int(app.dataframe[0].value[sample.DURATION_MIN_KEY].sum())
+    assert total < 60
+    assert sample.UNDER_PLAN_MESSAGE.format(60 - total) in [item.value for item in app.info]
+    assert any(item.value.startswith((sample.EXTRA_HINT, sample.NO_EXTRA_HINT)) for item in app.markdown)

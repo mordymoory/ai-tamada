@@ -5,31 +5,35 @@ from pathlib import Path
 import sys
 from uuid import uuid4
 
-from event_analysis import analyze_event, check_event
+import constants as const
+import messages as msg
+from event_analysis import analyze_event
 from event_reporting import log_analysis
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description="ИИ-тамада: разбор описания праздника.")
-    parser.add_argument("--event", required=True, type=Path, help="Описание в UTF-8")
+    parser = argparse.ArgumentParser(description=msg.CLI_DESCRIPTION)
+    parser.add_argument(const.EVENT_OPTION, required=True, type=Path, help=msg.EVENT_HELP_CLI)
     args = parser.parse_args(argv)
     try:
-        text = args.event.read_text(encoding="utf-8-sig")
+        text = args.event.read_text(encoding=const.INPUT_ENCODING)
     except (OSError, UnicodeError):
-        parser.error("Не удалось прочитать описание события в кодировке UTF-8.")
+        parser.error(msg.EVENT_READ_ERROR)
     try:
         result = analyze_event(text)
+    except OSError:
+        parser.error(msg.CONFIG_READ_ERROR)
     except ValueError as error:
         parser.error(str(error))
     try:
         log_analysis(text, result, run_id=uuid4().hex)
     except OSError:
-        print("Локальный журнал недоступен.", file=sys.stderr)
+        print(const.LOG_UNAVAILABLE, file=sys.stderr)
     print(result.message)
-    if result.status == "ready" and result.constraints:
-        print("Ограничения: " + "; ".join(result.constraints))
-    return 0
+    if result.status == const.READY and result.constraints:
+        print(const.CONSTRAINTS_LABEL + const.CONSTRAINT_SEPARATOR.join(result.constraints))
+    return const.EXIT_SUCCESS
 
 
-if __name__ == "__main__":
+if __name__ == const.MAIN_MODULE:
     raise SystemExit(main())

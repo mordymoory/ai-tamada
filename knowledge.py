@@ -8,17 +8,10 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
-
-BLOCKS = ("встреча", "тост", "конкурс", "перерыв", "танец", "финал")
-TYPES = {"конкурс", "тост", "подводка", "запасной"}
-UNIVERSAL = "универсальное"
-NO_RESULTS = "В моей базе такого нет"
-STOP_WORDS = {
-    "а", "без", "бы", "в", "во", "для", "до", "и", "из", "или", "к",
-    "как", "за", "на", "не", "но", "о", "об", "от", "по", "при", "про",
-    "с", "со", "у", "это", "есть", "нужно", "можно", "найди", "покажи",
-    *BLOCKS,
-}
+import constants as const
+import messages as msg
+from config import CONFIG_FILE, KNOWLEDGE_FILE
+from text_normalization import normalize
 
 
 class KnowledgeError(ValueError):
@@ -33,75 +26,70 @@ class KnowledgeBase:
     sha256: str
 
 
-def _normalize(text):
-    return " ".join(text.casefold().replace("ё", "е").split())
-
-
 def _words(text):
-    return set(re.findall(r"[^\W_]+", _normalize(text))) - STOP_WORDS
+    return set(re.findall(const.WORD_PATTERN, normalize(text))) - const.STOP_WORDS
 
 
 def _read_bytes(path, label):
     try:
         return Path(path).read_bytes()
     except FileNotFoundError as error:
-        raise KnowledgeError(f"{label}: файл не найден ({path}).") from error
+        raise KnowledgeError(msg.FILE_MISSING.format(label, path)) from error
     except OSError as error:
-        raise KnowledgeError(f"{label}: не удалось прочитать файл ({path}).") from error
+        raise KnowledgeError(msg.READ_ERROR.format(label, path)) from error
 
 
 def _decode_json(raw, label):
     try:
-        return json.loads(raw.decode("utf-8"))
+        return json.loads(raw.decode(const.TEXT_ENCODING))
     except UnicodeError as error:
-        raise KnowledgeError(f"{label}: ожидается кодировка UTF-8.") from error
+        raise KnowledgeError(msg.INVALID_ENCODING.format(label)) from error
     except json.JSONDecodeError as error:
         raise KnowledgeError(
-            f"{label}: некорректный JSON (строка {error.lineno}, "
-            f"столбец {error.colno})."
+            msg.INVALID_JSON.format(label, error.lineno, error.colno)
         ) from error
 
 
 def _validate_card(card, number, used_ids):
     if not isinstance(card, dict):
-        raise KnowledgeError(f"Карточка №{number}: ожидается объект JSON.")
-    label = f"Карточка №{number}"
-    for field in ("id", "type", "section", "title", "body"):
+        raise KnowledgeError(msg.CARD_NOT_OBJECT.format(number))
+    label = msg.CARD_LABEL.format(number)
+    for field in const.REQUIRED_CARD_FIELDS:
         value = card.get(field)
-        if not isinstance(value, str) or (field != "body" and not value.strip()):
-            raise KnowledgeError(f"{label}: неверное или отсутствующее поле {field}.")
-    if card["type"] not in TYPES:
-        raise KnowledgeError(f"{label}: неизвестный type {card['type']!r}.")
-    tags = card.get("tags")
+        if not isinstance(value, str) or (field != const.BODY and not value.strip()):
+            raise KnowledgeError(msg.INVALID_FIELD.format(label, field))
+    if card[const.TYPE] not in const.TYPES:
+        raise KnowledgeError(msg.INVALID_TYPE.format(label, card[const.TYPE]))
+    tags = card.get(const.TAGS)
     if not isinstance(tags, list) or not all(
         isinstance(tag, str) and tag.strip() for tag in tags
     ):
-        raise KnowledgeError(f"{label}: tags должен быть списком непустых строк.")
-    if "duration_min" in card and (
-        type(card["duration_min"]) is not int or card["duration_min"] <= 0
+        raise KnowledgeError(msg.INVALID_TAGS.format(label))
+    if const.DURATION_MIN in card and (
+        type(card[const.DURATION_MIN]) is not int or card[const.DURATION_MIN] < const.MIN_CARD_MINUTES
     ):
-        raise KnowledgeError(f"{label}: duration_min должен быть целым числом > 0.")
-    if "warning" in card and not isinstance(card["warning"], str):
-        raise KnowledgeError(f"{label}: warning должен быть строкой.")
-    card_id = card["id"].strip()
+        raise KnowledgeError(msg.INVALID_DURATION.format(label))
+    if const.WARNING in card and not isinstance(card[const.WARNING], str):
+        raise KnowledgeError(msg.INVALID_WARNING.format(label))
+    card_id = card[const.ID].strip()
     if card_id in used_ids:
-        raise KnowledgeError(f"{label}: повторяется id {card_id!r}.")
+        raise KnowledgeError(msg.DUPLICATE_ID.format(label, card_id))
     used_ids.add(card_id)
 
 
-def load_knowledge(path="data/knowledge.json", *, expected_sha256=None):
+def load_knowledge(path=KNOWLEDGE_FILE, *, expected_sha256=None):
     """Прочитать UTF-8 JSON, проверить карточки и при необходимости сверить хеш."""
-    raw = _read_bytes(path, "База карточек")
+    raw = _read_bytes(path, msg.DATABASE_LABEL)
     digest = hashlib.sha256(raw).hexdigest()
     if expected_sha256 is not None:
         expected = expected_sha256.strip().lower()
-        if not re.fullmatch(r"[a-f0-9]{64}", expected):
-            raise KnowledgeError("Ожидаемый SHA-256 должен содержать 64 шестнадцатеричных знака.")
+        if not re.fullmatch(const.SHA256_PATTERN, expected):
+            raise KnowledgeError(msg.INVALID_HASH)
         if digest != expected:
-            raise KnowledgeError("SHA-256 не совпадает. База отличается от зафиксированной.")
-    cards = _decode_json(raw, "База карточек")
+            raise KnowledgeError(msg.HASH_MISMATCH)
+    cards = _decode_json(raw, msg.DATABASE_LABEL)
     if not isinstance(cards, list):
-        raise KnowledgeError("База карточек: в корне JSON должен быть массив.")
+        raise KnowledgeError(msg.DATABASE_NOT_LIST)
     used_ids = set()
     for number, card in enumerate(cards, start=1):
         _validate_card(card, number, used_ids)
@@ -109,59 +97,58 @@ def load_knowledge(path="data/knowledge.json", *, expected_sha256=None):
 
 
 def _search_rules(config):
-    keys = ("tag_weight", "title_weight", "body_weight", "relevance_threshold")
     values = []
-    for key in keys:
-        v = config.get(key)
-        if (type(v) not in (int, float) or not (0 <= v <= 1e9)
-                or not math.isfinite(v)):
-            raise KnowledgeError(f"Конфигурация: неверное числовое значение {key}.")
-        values.append(v)
+    for key in const.SEARCH_KEYS:
+        value = config.get(key)
+        if (type(value) not in (int, float) or not (0 <= value <= const.MAX_SEARCH_WEIGHT)
+                or not math.isfinite(value)):
+            raise KnowledgeError(msg.INVALID_WEIGHT.format(key))
+        values.append(value)
     tag_weight, title_weight, body_weight, threshold = values
-    if sum(values[:3]) == 0:
-        raise KnowledgeError("Конфигурация: хотя бы один вес должен быть больше нуля.")
-    if threshold > 1:
-        raise KnowledgeError("Конфигурация: relevance_threshold должен быть от 0 до 1.")
+    if tag_weight + title_weight + body_weight == 0:
+        raise KnowledgeError(msg.ZERO_WEIGHTS)
+    if threshold > const.MAX_RELEVANCE:
+        raise KnowledgeError(msg.INVALID_THRESHOLD)
     return tag_weight, title_weight, body_weight, threshold
 
 
 def _blocks_for(card, tags):
-    explicit = set(BLOCKS) & tags
+    explicit = set(const.BLOCKS) & tags
     if explicit:
         return explicit
     # Если метки блока нет, выводим его только из однозначного типа.
-    if card["type"] in {"конкурс", "тост"}:
-        return {card["type"]}
+    if card[const.TYPE] in const.DIRECT_BLOCK_TYPES:
+        return {card[const.TYPE]}
     return set()
 
 
-def search_cards(cards, *, section, block, config, query="", required_tags=(),
+def search_cards(cards, *, section, block, config, query=const.EMPTY_TEXT, required_tags=(),
                  music_available=False, exact=False):
     """Выдать до трёх обычных карточек, подходящих блоку и ограничениям."""
     tag_weight, title_weight, body_weight, threshold = _search_rules(config)
-    section = _normalize(section)
-    block = _normalize(block)
-    if not section or block not in BLOCKS:
+    section = normalize(section)
+    block = normalize(block)
+    if not section or block not in const.BLOCKS:
         return []
     query_words = _words(query)
-    required = {_normalize(tag) for tag in required_tags}
+    required = {normalize(tag) for tag in required_tags}
     matches = []
     for card in cards:
-        card_section = _normalize(card["section"])
-        if card_section not in {section, UNIVERSAL}:
+        card_section = normalize(card[const.SECTION])
+        if card_section not in {section, const.UNIVERSAL}:
             continue
-        if not card["body"].strip() or card.get("warning", "").strip():
+        if not card[const.BODY].strip() or card.get(const.WARNING, const.EMPTY_TEXT).strip():
             continue
-        if card["type"] == "запасной":
+        if card[const.TYPE] == const.RESERVE_TYPE:
             continue
-        tags = {_normalize(tag) for tag in card["tags"]}
+        tags = {normalize(tag) for tag in card[const.TAGS]}
         if block not in _blocks_for(card, tags) or not required <= tags:
             continue
-        if not music_available and "нужна музыка" in tags:
+        if not music_available and const.MUSIC_TAG in tags:
             continue
 
-        title_words = _words(card["title"])
-        body_words = _words(card["body"])
+        title_words = _words(card[const.TITLE])
+        body_words = _words(card[const.BODY])
         title_hit = bool(query_words & title_words)
         body_hit = bool(query_words & body_words)
         if exact and (not query_words or not query_words <= title_words | body_words):
@@ -169,20 +156,20 @@ def search_cards(cards, *, section, block, config, query="", required_tags=(),
         points = tag_weight + title_weight * title_hit + body_weight * body_hit
         score = points / (tag_weight + title_weight + body_weight)
         if score >= threshold:
-            matches.append((card_section != section, -score, card["id"], card))
+            matches.append((card_section != section, -score, card[const.ID], card))
 
-    matches.sort(key=lambda result: result[:3])
-    return [card for _, _, _, card in matches[:3]]
+    matches.sort(key=lambda result: result[:-1])
+    return [card for _, _, _, card in matches[:const.MAX_CARDS_PER_BLOCK]]
 
 
 def main(argv=None):
     """Проверить загрузку и поиск из консоли, без Streamlit и GigaChat."""
     parser = argparse.ArgumentParser(description="Загрузка и поиск карточек ИИ-тамады")
-    parser.add_argument("--db", default="data/knowledge.json")
-    parser.add_argument("--config", default="config.json")
+    parser.add_argument("--db", default=KNOWLEDGE_FILE)
+    parser.add_argument("--config", default=CONFIG_FILE)
     parser.add_argument("--hash-file", help="Файл с ожидаемым SHA-256 (первое слово)")
     parser.add_argument("--section", required=True)
-    parser.add_argument("--block", required=True, choices=BLOCKS)
+    parser.add_argument("--block", required=True, choices=const.BLOCKS)
     parser.add_argument("--query", default="")
     parser.add_argument("--require", action="append", default=[], help="Обязательная метка")
     parser.add_argument("--music", action="store_true", help="Музыка доступна")
@@ -191,7 +178,7 @@ def main(argv=None):
     try:
         expected = None
         if args.hash_file:
-            parts = _read_bytes(args.hash_file, "Файл хеша").decode("utf-8").split()
+            parts = _read_bytes(args.hash_file, "Файл хеша").decode(const.TEXT_ENCODING).split()
             if not parts:
                 raise KnowledgeError("Файл хеша пуст.")
             expected = parts[0]
@@ -208,13 +195,13 @@ def main(argv=None):
         parser.error(str(error))
     print(f"Карточек в файле: {len(base.cards)}. SHA-256: {base.sha256}")
     if not result:
-        print(NO_RESULTS)
+        print(const.NO_RESULTS)
     for card in result:
         minutes = card.get("duration_min", "не указано")
         duration = f"{minutes} мин" if isinstance(minutes, int) else minutes
         print(f"{card['id']} | {card['section']} | {card['title']} | {duration}")
-    return 0
+    return const.EXIT_SUCCESS
 
 
-if __name__ == "__main__":
+if __name__ == const.MAIN_MODULE:
     raise SystemExit(main())

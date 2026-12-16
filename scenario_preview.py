@@ -1,42 +1,43 @@
 """Предварительный просмотр на основе проверенной базы карточек."""
 
 from itertools import product
-from pathlib import Path
 
-from knowledge import BLOCKS, load_knowledge, search_cards
+import constants as const
+from config import HASH_FILE, KNOWLEDGE_FILE
+from knowledge import load_knowledge, search_cards
 
 
-ROOT = Path(__file__).resolve().parent
-# Безопасный набор по умолчанию: например, даже если разбор не заметил «Будут дети».
-PREVIEW_TAGS = ("дети", "без алкоголя", "без пошлости", "без микрофона", "без музыки")
+def load_scenario_knowledge():
+    """Загрузить карточки и сверить их с контрольной суммой."""
+    expected_hash = HASH_FILE.read_text(encoding=const.TEXT_ENCODING).split(maxsplit=1)
+    return load_knowledge(
+        KNOWLEDGE_FILE,
+        expected_sha256=expected_hash[0] if expected_hash else const.EMPTY_TEXT,
+    )
 
 
 def build_preview(description, event_type, planned_minutes, settings):
-    """Выбрать карточки для предпросмотра, не выдумывая длительность."""
-    expected_hash = (ROOT / "knowledge.sha256").read_text(encoding="utf-8").split(maxsplit=1)
-    base = load_knowledge(
-        ROOT / "data" / "knowledge.json",
-        expected_sha256=expected_hash[0] if expected_hash else "",
-    )
+    """Подобрать сценарий из карточек с известной длительностью."""
+    base = load_scenario_knowledge()
     blocks = []
     missing = []
-    for block in BLOCKS:
+    for block in const.BLOCKS:
         # Минуты нужны для суммы. Если они не заданы, пробуем следующую карточку.
         cards = search_cards(
             base.cards, section=event_type, block=block, config=settings,
-            query=description, required_tags=PREVIEW_TAGS,
+            query=description, required_tags=const.PREVIEW_TAGS,
         )
-        timed = [item for item in cards if "duration_min" in item]
+        timed = [item for item in cards if const.DURATION_MIN in item]
         if timed:
             blocks.append((block, timed))
         else:
             missing.append(block)
 
     if not blocks:
-        return [], missing
+        return [], missing, []
 
     def distance(cards):
-        delta = sum(card["duration_min"] for card in cards) - planned_minutes
+        delta = sum(card[const.DURATION_MIN] for card in cards) - planned_minutes
         return abs(delta), delta > 0
 
     # До 3 вариантов на каждый из 6 блоков: максимум 729 комбинаций.
@@ -44,13 +45,24 @@ def build_preview(description, event_type, planned_minutes, settings):
     selected = min(product(*(cards for _, cards in blocks)), key=distance)
     rows = [
         {
-            "order": order,
-            "type": block,
-            "title": card["title"],
-            "duration_min": card["duration_min"],
-            "say_text": card["body"],
-            "card_id": card["id"],
+            const.ORDER: order,
+            const.TYPE: block,
+            const.TITLE: card[const.TITLE],
+            const.DURATION_MIN: card[const.DURATION_MIN],
+            const.SAY_TEXT: card[const.BODY],
+            const.CARD_ID: card[const.ID],
         }
-        for order, ((block, _), card) in enumerate(zip(blocks, selected), start=1)
+        for order, ((block, _), card) in enumerate(zip(blocks, selected), start=const.FIRST_BLOCK_NUMBER)
     ]
-    return rows, missing
+    used_ids = {row[const.CARD_ID] for row in rows}
+    remaining = planned_minutes - sum(row[const.DURATION_MIN] for row in rows)
+    extras = []
+    if remaining > 0:
+        for _, cards in blocks:
+            for card in cards:
+                card_id = card[const.ID]
+                if card_id not in used_ids and card[const.DURATION_MIN] <= remaining:
+                    extras.append(card)
+                    used_ids.add(card_id)
+        extras = extras[:const.MAX_ADJUSTMENTS]
+    return rows, missing, extras

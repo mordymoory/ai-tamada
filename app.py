@@ -4,12 +4,17 @@ from html import escape
 from pathlib import Path
 from uuid import uuid4
 
+import pandas as pd
 import streamlit as st
 
+import constants as const
+import messages as msg
+from config import ConfigError
 from event_analysis import analyze_event, load_config
 from event_reporting import log_analysis
-from knowledge import KnowledgeError, NO_RESULTS
+from knowledge import KnowledgeError
 from scenario_preview import build_preview
+from presenter_run import PresenterRun
 
 
 STYLESHEET = Path(__file__).with_name("streamlit_ui.css")
@@ -64,17 +69,18 @@ def show_timeline(rows):
 
 def show_preview(event, result, settings):
     try:
-        rows, missing = build_preview(event, result.event_type, result.duration_min, settings)
+        rows, missing, extras = build_preview(event, result.event_type, result.duration_min, settings)
     except (OSError, KnowledgeError):
-        st.error("Не удалось загрузить базу карточек. Проверьте data/knowledge.json и knowledge.sha256.")
+        st.error(msg.DATABASE_ERROR)
         return
 
     if not rows:
-        st.warning(f"{NO_RESULTS}. Попробуйте уточнить описание праздника.")
+        st.warning(msg.NO_MATCH_HINT.format(const.NO_RESULTS))
         return
 
-    st.header("Предварительный сценарий")
-    total = sum(row["duration_min"] for row in rows)
+    st.header(msg.PREVIEW_TITLE)
+    table = pd.DataFrame.from_records(rows, columns=tuple(const.PREVIEW_COLUMNS))
+    total = int(table[const.DURATION_MIN].sum())
     planned = result.duration_min
     st.markdown(
         f'<dl class="cue-time-panel">'
@@ -83,71 +89,117 @@ def show_preview(event, result, settings):
         unsafe_allow_html=True,
     )
     if total > planned:
-        st.warning(f"Сценарий длиннее плана на {total - planned} мин.")
+        over = total - planned
+        st.warning(msg.OVER_PLAN.format(over))
+        longest = sorted(rows, key=lambda row: row[const.DURATION_MIN], reverse=True)
+        for row in longest[:const.MAX_ADJUSTMENTS]:
+            st.write(msg.SHORTEN_BLOCK.format(
+                row[const.TITLE], row[const.CARD_ID], row[const.DURATION_MIN]
+            ))
     elif total < planned:
-        st.info(f"До запланированного времени осталось {planned - total} мин.")
+        st.info(msg.UNDER_PLAN.format(planned - total))
+        if not extras:
+            st.write(msg.NO_EXTRA_BLOCKS)
+        for card in extras:
+            st.write(msg.ADD_BLOCK.format(
+                card[const.TITLE], card[const.ID], card[const.DURATION_MIN]
+            ))
     if missing:
-        st.warning("Нет карточек с указанным временем для блоков: " + ", ".join(missing) + ".")
+        st.warning(msg.MISSING_BLOCKS.format(const.LIST_SEPARATOR.join(missing)))
 
+    st.dataframe(
+        table,
+        column_order=tuple(const.PREVIEW_COLUMNS),
+        column_config=const.PREVIEW_COLUMNS,
+        hide_index=True,
+    )
     st.subheader("Порядок блоков")
     st.caption("Раскройте блок, чтобы увидеть подсказку ведущему.")
     show_timeline(rows)
-    with st.expander("Сценарий в таблице"):
-        st.dataframe(
-            rows,
-            column_order=("order", "type", "title", "duration_min"),
-            column_config={
-                "order": "№",
-                "type": "Блок",
-                "title": "Карточка",
-                "duration_min": "Минуты",
-            },
-            hide_index=True,
-        )
-    st.caption("Подборка подходит для детей и не требует алкоголя, музыки или микрофона. "
-               "Сверьте карточки с остальными пожеланиями перед праздником.")
+    with st.expander(msg.HOST_HINTS):
+        for row in rows:
+            st.write(msg.CARD_HEADING.format(row[const.ORDER], row[const.TITLE], row[const.CARD_ID]))
+            st.write(row[const.SAY_TEXT])
+    st.caption(msg.PREVIEW_NOTE)
+
+    return rows
+
+
+def show_presenter(run):
+    st.header(msg.PRESENTER_TITLE)
+    card = run.current
+    if card is not None:
+        st.subheader(card[const.TITLE])
+        st.write(card[const.SAY_TEXT])
+        number = run.index + const.FIRST_BLOCK_NUMBER
+        st.caption(msg.BLOCK_PROGRESS.format(number, len(run.cards), card[const.DURATION_MIN]))
+        try:
+            run.record_visible()
+        except OSError:
+            st.caption(const.LOG_UNAVAILABLE)
+        st.button(msg.NEXT_BUTTON, key=const.NEXT_KEY, on_click=run.advance)
+    elif run.finished:
+        try:
+            st.text(run.summary())
+        except OSError:
+            st.text(run.summary(save=False))
+            st.caption(msg.SUMMARY_SAVE_ERROR)
+    else:
+        st.button(msg.START_BUTTON, key=const.START_KEY, on_click=run.advance)
 
 
 def main():
-    st.set_page_config(page_title="ИИ-тамада")
-    st.markdown(f"<style>{STYLESHEET.read_text(encoding='utf-8')}</style>", unsafe_allow_html=True)
+    st.set_page_config(page_title=const.APP_TITLE)
+    st.markdown(f"<style>{STYLESHEET.read_text(encoding=const.TEXT_ENCODING)}</style>", unsafe_allow_html=True)
     st.markdown(HERO, unsafe_allow_html=True)
     st.header("Опишите праздник")
-    st.caption("Укажите тип события, длительность и ограничения.")
-    with st.form("event_form"):
+    with st.form(const.EVENT_FORM):
         event = st.text_area(
-            "Описание праздника",
-            placeholder="Семейный день рождения на 20 минут. Будут дети. Без музыки.",
+            msg.EVENT_LABEL,
+            placeholder=msg.EVENT_EXAMPLE,
+            help=msg.EVENT_HELP,
         )
-        submitted = st.form_submit_button("Собрать сценарий", type="primary")
+        submitted = st.form_submit_button(msg.SUBMIT_BUTTON, type=const.PRIMARY_BUTTON)
 
     if not submitted:
+        run = st.session_state.get(const.RUN_STATE)
+        if run is not None:
+            show_presenter(run)
         return
+    st.session_state.pop(const.RUN_STATE, None)
     if not event.strip():
-        st.warning("Добавьте описание праздника: например, «День рождения на 20 минут».")
+        st.warning(msg.EMPTY_DESCRIPTION)
         return
 
     try:
-        with st.spinner("Подбираем сценарий…"):
+        with st.spinner(msg.BUILDING):
             settings = load_config()
             result = analyze_event(event, settings=settings)
+    except ConfigError as error:
+        st.error(str(error))
+        return
     except (OSError, ValueError, KeyError, TypeError):
-        st.error("Не удалось прочитать настройки проекта. Проверьте config.json.")
+        st.error(msg.CONFIG_LOAD_ERROR)
         return
 
+    run_id = uuid4().hex
     try:
-        log_analysis(event, result, run_id=uuid4().hex)
+        log_analysis(event, result, run_id=run_id)
     except OSError:
-        st.caption("Локальный журнал недоступен.")
+        st.caption(const.LOG_UNAVAILABLE)
 
-    if result.status != "ready":
+    if result.status != const.READY:
         st.warning(result.message)
         return
-    st.write(f"Тип праздника: **{result.event_type}**.")
+    st.write(msg.EVENT_HEADING.format(result.event_type))
     if result.constraints:
-        st.text("Ограничения: " + "; ".join(result.constraints))
-    show_preview(event, result, settings)
+        st.text(const.CONSTRAINTS_LABEL + const.CONSTRAINT_SEPARATOR.join(result.constraints))
+    rows = show_preview(event, result, settings)
+    if rows:
+        run = PresenterRun(run_id, result.duration_min, tuple(rows))
+        st.session_state[const.RUN_STATE] = run
+        show_presenter(run)
 
 
-if __name__ == "__main__":
+if __name__ == const.MAIN_MODULE:
     main()
