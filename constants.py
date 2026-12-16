@@ -44,12 +44,15 @@ BASE = "base"
 FALLBACK = "fallback"
 SOURCES = {BASE, UNKNOWN, REFUSED, FALLBACK}
 DURATION = re.compile(
-    r"(?<![\w.,+\-])(?:(?P<hours>\d{1,4})\s*(?:час(?:а|ов)?|ч\.?)\b"
-    r"(?:\s+(?P<extra_minutes>\d{1,3})\s*(?:минут\w*|мин\.?)\b)?"
-    r"|(?P<minutes>\d{1,4})\s*(?:минут\w*|мин\.?)\b)", re.I
+    r"(?<![\w.,+\-])(?:(?P<hours>\d{1,4}(?:[.,]\d{1,3})?)\s*(?:час(?:а|ов)?|ч\.?)"
+    r"(?:\s*(?P<extra_minutes>\d{1,3})\s*(?:минут\w*|мин\.?)\b|\b)"
+    r"|(?P<minutes>\d{1,4})\s*(?:минут\w*|мин\.?)\b"
+    r"|(?P<one_hour>на\s+час)\b|(?P<hour_and_half>полтора\s+часа)\b)", re.I
 )
 CLOCK_PREFIX = re.compile(r"\b(?:в|к)\s+$", re.I)
 HOURS_GROUP = "hours"
+ONE_HOUR_GROUP = "one_hour"
+HOUR_AND_HALF_GROUP = "hour_and_half"
 EXTRA_MINUTES_GROUP = "extra_minutes"
 MINUTES_GROUP = "minutes"
 LIMIT = re.compile(
@@ -143,6 +146,7 @@ LETTER_E = "е"
 WORD_START = r"(?<!\w)"
 WORD_END = r"(?!\w)"
 RANGE_PREFIX = r"\d\s*[-–—]\s*$"
+RANGE_SEPARATOR = re.compile(r"\s*[-–—]\s*")
 MODEL_KEY = "model"
 TEMPERATURE_KEY = "temperature"
 MAX_TOKENS_KEY = "max_tokens"
