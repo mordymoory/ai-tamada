@@ -12,8 +12,8 @@ import constants as const
 import messages as msg
 from config import ConfigError
 from event_analysis import analyze_event, load_config
-import event_reporting
-from event_reporting import log_analysis, log_block_shown
+from event_reporting import log_analysis
+import presenter_run as presenter
 from knowledge import KnowledgeError
 from scenario_preview import build_scenario
 
@@ -67,7 +67,7 @@ def show_timeline(rows):
 def show_preview(rows, missing, extras, planned):
     st.header(msg.PREVIEW_TITLE)
     table = pd.DataFrame.from_records(rows, columns=tuple(const.PREVIEW_COLUMNS))
-    total = int(table[const.DURATION_MIN].sum())
+    total = presenter.scenario_minutes(rows)
     st.markdown(
         f'<dl class="cue-time-panel">'
         f'<div><dt>По плану</dt><dd>{planned} <small>мин.</small></dd></div>'
@@ -111,67 +111,29 @@ def show_preview(rows, missing, extras, planned):
     return rows
 
 
-def show_current_in_log(session):
-    row = session["remaining"][0]
-    try:
-        log_block_shown(row["card_id"], row["order"], run_id=session["run_id"])
-    except OSError:
-        session["log_unavailable"] = True
-
-
 def start_scenario():
-    session = st.session_state[const.RUN_STATE]
-    session.update(
-        remaining=list(session["rows"]),
-        alternatives={order: list(rows) for order, rows in session["reserves"].items()},
-        completed_minutes=0,
-        completed=0,
-        skipped=0,
-        paused=False,
-        offer_skip=False,
-        summary=None,
-    )
-    show_current_in_log(session)
+    presenter.start(st.session_state[const.RUN_STATE])
 
 
 def advance_scenario(skip=False):
-    session = st.session_state[const.RUN_STATE]
-    row = session["remaining"].pop(0)
-    if skip:
-        session["skipped"] += 1
-    else:
-        session["completed"] += 1
-        session["completed_minutes"] += row["duration_min"]
-    session["offer_skip"] = False
-    if session["remaining"]:
-        show_current_in_log(session)
+    presenter.advance(st.session_state[const.RUN_STATE], skip)
 
 
 def repeat_block():
-    session = st.session_state[const.RUN_STATE]
-    session["paused"] = False
-    show_current_in_log(session)
+    presenter.repeat(st.session_state[const.RUN_STATE])
 
 
 def pause_scenario():
-    st.session_state[const.RUN_STATE]["paused"] = True
+    presenter.pause(st.session_state[const.RUN_STATE])
 
 
 def replace_block():
-    session = st.session_state[const.RUN_STATE]
-    remaining = session["remaining"]
-    candidates = session["alternatives"][remaining[0]["order"]]
-    if candidates:
-        remaining[0] = candidates.pop(0)
-        show_current_in_log(session)
-    else:
-        session["offer_skip"] = True
+    presenter.replace(st.session_state[const.RUN_STATE])
 
 
 def show_host(session):
     remaining = session["remaining"]
-    planned = session["result"].duration_min
-    completed_minutes = session["completed_minutes"]
+    planned, completed_minutes, remaining_minutes, balance = presenter.metrics(session)
     st.header("Режим ведущего" if remaining else "Итоги сценария")
     if session.get("log_unavailable"):
         st.caption("Локальный журнал недоступен.")
@@ -200,31 +162,19 @@ def show_host(session):
     else:
         st.success(f"Проведено блоков: {session['completed']} из {len(session['rows'])}. "
                    f"Пропущено: {session['skipped']}.")
-        if session["summary"] is None:
-            summary_args = dict(
-                planned_minutes=planned, actual_minutes=completed_minutes,
-                block_count=session["completed"], run_id=session["run_id"],
-            )
-            try:
-                # После окончания сохраняем сводку из фактических итогов показа.
-                session["summary"] = event_reporting.summarize(
-                    **summary_args, journal_path=event_reporting.LOG,
-                )
-            except OSError:
-                session["summary"] = event_reporting.summarize(**summary_args, token=const.EMPTY_TEXT)
-                st.caption(msg.SUMMARY_SAVE_ERROR)
-        st.text(session["summary"])
+        summary = presenter.finish(session)
+        if session["summary_save_error"]:
+            st.caption(msg.SUMMARY_SAVE_ERROR)
+        st.text(summary)
         st.button("Заново", on_click=start_scenario)
 
     totals = st.columns(3)
     totals[0].metric("По плану", f"{planned} мин.")
     totals[1].metric("Проведено по сценарию", f"{completed_minutes} мин.")
     if remaining:
-        remaining_minutes = sum(row["duration_min"] for row in remaining)
         totals[2].metric("Осталось по сценарию", f"{remaining_minutes} мин.")
         st.caption(f"Расчётная длительность сценария — {completed_minutes + remaining_minutes} мин.")
     else:
-        balance = planned - completed_minutes
         label = "Остаток до плана" if balance >= 0 else "Перебор относительно плана"
         totals[2].metric(label, f"{abs(balance)} мин.")
 
@@ -265,8 +215,8 @@ def prepare_scenario(event):
     if not rows:
         st.warning(msg.NO_MATCH_HINT.format(const.NO_RESULTS))
         return
-    st.session_state[const.RUN_STATE] = dict(
-        rows=rows, missing=missing, extras=extras, reserves=reserves, result=result, run_id=run_id,
+    st.session_state[const.RUN_STATE] = presenter.new_session(
+        rows, missing, extras, reserves, result, run_id
     )
 
 

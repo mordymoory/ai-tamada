@@ -1,58 +1,109 @@
-"""Состояние прогона без зависимости от интерфейса."""
+"""Общие команды режима ведущего для Streamlit и консоли."""
 
-from dataclasses import dataclass, field
-
-import event_reporting
 import constants as const
-import messages as msg
+import event_reporting
 
 
-@dataclass
-class PresenterRun:
-    run_id: str
-    planned_minutes: int
-    cards: tuple[dict, ...]
-    index: int = const.BEFORE_FIRST_CARD
-    _logged: set[int] = field(default_factory=set, init=False)
-    _summary: str | None = field(default=None, init=False)
+def scenario_minutes(rows):
+    return sum(row[const.DURATION_MIN] for row in rows)
 
-    @property
-    def current(self):
-        if 0 <= self.index < len(self.cards):
-            return self.cards[self.index]
-        return None
 
-    @property
-    def finished(self):
-        return self.index == len(self.cards)
+def new_session(rows, missing, extras, reserves, result, run_id):
+    return dict(rows=rows, missing=missing, extras=extras, reserves=reserves,
+                result=result, run_id=run_id)
 
-    def advance(self):
-        if not self.finished:
-            self.index += 1
 
-    def record_visible(self):
-        card = self.current
-        if card is None or self.index in self._logged:
-            return
+def record_current(session):
+    row = session["remaining"][0]
+    try:
         event_reporting.log_block_shown(
-            card[const.CARD_ID], self.index + const.FIRST_BLOCK_NUMBER, source=const.BASE, run_id=self.run_id
+            row[const.CARD_ID], row[const.ORDER], run_id=session["run_id"]
         )
-        self._logged.add(self.index)
+    except OSError:
+        session["log_unavailable"] = True
 
-    def summary(self, *, save=True):
-        if not self.finished:
-            raise ValueError(msg.UNFINISHED_RUN)
-        if self._summary is not None:
-            return self._summary
-        arguments = {
-            const.PLANNED_MINUTES: self.planned_minutes,
-            const.ACTUAL_MINUTES: sum(card[const.DURATION_MIN] for card in self.cards),
-            const.BLOCK_COUNT: len(self.cards),
-            const.RUN_ID: self.run_id,
-        }
-        if not save:
-            return event_reporting.summarize(**arguments, token=const.EMPTY_TEXT)
-        self._summary = event_reporting.summarize(
-            **arguments, journal_path=event_reporting.LOG
-        )
-        return self._summary
+
+def start(session):
+    if not session["rows"]:
+        return False
+    session.update(
+        remaining=list(session["rows"]),
+        alternatives={order: list(rows) for order, rows in session["reserves"].items()},
+        completed_minutes=0,
+        completed=0,
+        skipped=0,
+        paused=False,
+        offer_skip=False,
+        summary=None,
+        summary_save_error=False,
+    )
+    record_current(session)
+    return True
+
+
+def advance(session, skip=False):
+    if not session["remaining"] or session["paused"] or (skip and not session["offer_skip"]):
+        return False
+    row = session["remaining"].pop(0)
+    if skip:
+        session["skipped"] += 1
+    else:
+        session["completed"] += 1
+        session["completed_minutes"] += row[const.DURATION_MIN]
+    session["offer_skip"] = False
+    if session["remaining"]:
+        record_current(session)
+    return True
+
+
+def repeat(session):
+    if not session["remaining"]:
+        return False
+    session["paused"] = False
+    record_current(session)
+    return True
+
+
+def pause(session):
+    if not session["remaining"]:
+        return False
+    session["paused"] = True
+    return True
+
+
+def replace(session):
+    if not session["remaining"] or session["paused"]:
+        return False
+    remaining = session["remaining"]
+    candidates = session["alternatives"].get(remaining[0][const.ORDER], [])
+    if candidates:
+        remaining[0] = candidates.pop(0)
+        session["offer_skip"] = False
+        record_current(session)
+    else:
+        session["offer_skip"] = True
+    return True
+
+
+def metrics(session):
+    planned = session["result"].duration_min
+    completed = session["completed_minutes"]
+    remaining = scenario_minutes(session["remaining"])
+    return planned, completed, remaining, planned - completed
+
+
+def finish(session):
+    if session["remaining"]:
+        raise ValueError("Сценарий ещё не закончен.")
+    if session["summary"] is None:
+        planned, completed, _, _ = metrics(session)
+        args = dict(planned_minutes=planned, actual_minutes=completed,
+                    block_count=session["completed"], run_id=session["run_id"])
+        try:
+            session["summary"] = event_reporting.summarize(
+                **args, journal_path=event_reporting.LOG
+            )
+        except OSError:
+            session["summary"] = event_reporting.summarize(**args, token=const.EMPTY_TEXT)
+            session["summary_save_error"] = True
+    return session["summary"]
