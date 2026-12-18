@@ -59,6 +59,7 @@ def build_scenario(description, event_type, planned_minutes, settings, *, includ
             const.DURATION_MIN: card[const.DURATION_MIN],
             const.SAY_TEXT: card[const.BODY],
             const.CARD_ID: card[const.ID],
+            **({const.SECTION: card[const.SECTION]} if include_reserves else {}),
         }
 
     rows = [

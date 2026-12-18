@@ -166,6 +166,15 @@ def show_host(session):
         if session["summary_save_error"]:
             st.caption(msg.SUMMARY_SAVE_ERROR)
         st.text(summary)
+        if st.button("Подготовить отчёт", key="prepare_host_report"):
+            try:
+                session["report_files"] = presenter.report_downloads(session)
+            except (OSError, ValueError, ImportError) as error:
+                st.warning(f"Не удалось подготовить отчёт ({type(error).__name__}).")
+        for filename, data in session.get("report_files", {}).items():
+            mime = "image/png" if filename.endswith(".png") else "text/csv"
+            st.download_button(f"Скачать {filename}", data, file_name=filename, mime=mime,
+                               key=f"host_download_{filename}")
         st.button("Заново", on_click=start_scenario)
 
     totals = st.columns(3)

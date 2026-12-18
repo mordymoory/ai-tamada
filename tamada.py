@@ -31,7 +31,7 @@ def print_preview(session):
         print(msg.MISSING_BLOCKS.format(const.LIST_SEPARATOR.join(session["missing"])))
 
 
-def show_host(session):
+def show_host(session, report_dir=None):
     while True:
         planned, completed, remaining_minutes, balance = presenter.metrics(session)
         print(f"По плану: {planned} мин. Проведено по сценарию: {completed} мин.")
@@ -46,6 +46,12 @@ def show_host(session):
             print(presenter.finish(session))
             if session["summary_save_error"]:
                 print(msg.SUMMARY_SAVE_ERROR, file=sys.stderr)
+            if report_dir is not None:
+                try:
+                    files = presenter.save_report(session, report_dir)
+                    print("Отчёты: " + ", ".join(str(path) for path in files.values()))
+                except (OSError, ValueError, ImportError) as error:
+                    print(f"Не удалось сохранить отчёт ({type(error).__name__}).", file=sys.stderr)
             if read_command("Заново / выход: ") != "заново":
                 return
             presenter.start(session)
@@ -81,7 +87,10 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=msg.CLI_DESCRIPTION)
     parser.add_argument(const.EVENT_OPTION, required=True, type=Path, help=msg.EVENT_HELP_CLI)
     parser.add_argument("--host", action="store_true", help="Подтвердить сценарий и провести его в консоли.")
+    parser.add_argument("--report-dir", type=Path, help="Сохранить CSV и три PNG после завершения режима ведущего.")
     args = parser.parse_args(argv)
+    if args.report_dir is not None and not args.host:
+        parser.error("--report-dir используется вместе с --host.")
     try:
         text = args.event.read_text(encoding=const.INPUT_ENCODING)
     except (OSError, UnicodeError):
@@ -116,7 +125,7 @@ def main(argv=None):
     print_preview(session)
     if args.host and read_command("Подтвердить сценарий? [да/нет]: ") in {"да", "д", "yes", "y"}:
         presenter.start(session)
-        show_host(session)
+        show_host(session, report_dir=args.report_dir)
     return const.EXIT_SUCCESS
 
 

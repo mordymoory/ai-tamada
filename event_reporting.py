@@ -2,6 +2,7 @@
 
 from datetime import datetime, timezone
 import json
+import os
 from pathlib import Path
 from threading import Lock
 
@@ -12,6 +13,13 @@ from event_analysis import MODEL_ERRORS, complete, complete_with_deadline, get_g
 from prompts import summary_messages
 
 _LOG_LOCK = Lock()
+HOST_ACTION_KIND = "host_action"
+HOST_ACTION_SOURCES = {
+    "refused": const.REFUSED,
+    "replacement": const.BASE,
+    "skipped": const.BASE,
+    "replacement_unavailable": const.FALLBACK,
+}
 
 
 def _redact(value, secrets):
@@ -28,18 +36,26 @@ def _redact(value, secrets):
     return value
 
 
+def _active_secrets(token=None):
+    return sorted({s for s in (token, get_gigachat_token()) if s},
+                  key=len, reverse=True)
+
+
+def _private_opener(path, flags):
+    return os.open(path, flags, 0o600)
+
+
 def append_record(kind, *, source, path=LOG, token=None, **fields):
     if source not in const.SOURCES:
         raise ValueError(msg.INVALID_SOURCE)
     path = Path(path)
-    secrets = sorted({s for s in (token, get_gigachat_token()) if s},
-                     key=len, reverse=True)
+    secrets = _active_secrets(token)
     record = {const.TIME_KEY: datetime.now(timezone.utc).isoformat(),
               const.KIND_KEY: kind, const.SOURCE_KEY: source, **fields}
     line = json.dumps(_redact(record, secrets), ensure_ascii=False, allow_nan=False)
     with _LOG_LOCK:
         path.parent.mkdir(parents=True, exist_ok=True)
-        with path.open(const.APPEND_MODE, encoding=const.TEXT_ENCODING) as file:
+        with open(path, const.APPEND_MODE, encoding=const.TEXT_ENCODING, opener=_private_opener) as file:
             file.write(line + const.NEWLINE)
 
 
@@ -49,13 +65,51 @@ def log_analysis(text, result, *, path=LOG, token=None, run_id=None):
                   run_id=run_id, request=text, result=data)
 
 
-def log_block_shown(card_id, order, *, source=const.BASE, path=LOG, run_id=None):
+def log_block_shown(card_id, order, *, source=const.BASE, path=LOG, run_id=None,
+                    title=None, duration_min=None, section=None, token=None):
     if not isinstance(card_id, str) or not card_id.strip():
         raise ValueError(msg.INVALID_CARD_ID)
     if type(order) is not int or order < const.FIRST_BLOCK_NUMBER:
         raise ValueError(msg.INVALID_ORDER)
+    details = {"title": title, "duration_min": duration_min, "section": section}
     append_record(const.BLOCK_SHOWN_KIND, source=source, path=path, run_id=run_id,
-                  card_id=card_id, order=order)
+                  card_id=card_id, order=order, token=token,
+                  **{key: value for key, value in details.items() if value is not None})
+
+
+def log_host_action(action, *, request, response, run_id, source=None, card_id=None,
+                    replacement_card_id=None, order=None, path=LOG, token=None):
+    """Record a completed host action, rather than a UI redraw."""
+    if action not in HOST_ACTION_SOURCES:
+        raise ValueError(f"Неизвестное действие ведущего: {action}")
+    details = {"card_id": card_id, "replacement_card_id": replacement_card_id,
+               "order": order}
+    append_record(HOST_ACTION_KIND, source=HOST_ACTION_SOURCES[action] if source is None else source,
+                  path=path, token=token, run_id=run_id, action=action, request=request,
+                  response=response,
+                  **{key: value for key, value in details.items() if value is not None})
+
+
+def read_run_journal(run_id, *, path=LOG):
+    """Return sanitized JSONL for one run only; never export unrelated events."""
+    if not isinstance(run_id, str) or not run_id.strip():
+        raise ValueError("Для выгрузки нужен идентификатор сеанса ведущего.")
+    secrets = _active_secrets()
+    lines = []
+    with _LOG_LOCK:
+        try:
+            with Path(path).open(encoding=const.TEXT_ENCODING, errors="replace") as file:
+                for line in file:
+                    try:
+                        record = json.loads(line)
+                        if isinstance(record, dict) and record.get(const.RUN_ID) == run_id:
+                            lines.append(json.dumps(_redact(record, secrets),
+                                                    ensure_ascii=False, allow_nan=False))
+                    except ValueError:
+                        continue
+        except FileNotFoundError:
+            pass
+    return "".join(line + const.NEWLINE for line in lines)
 
 
 def summarize(*, planned_minutes, actual_minutes, block_count, token=None,
