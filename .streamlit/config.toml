@@ -2,11 +2,11 @@
 enableStaticServing = true
 
 [theme]
-base = "light"
-primaryColor = "#943B1D"
-backgroundColor = "#FAF7F1"
-secondaryBackgroundColor = "#FFFFFF"
-textColor = "#251E19"
+base = "dark"
+primaryColor = "#FFBA78"
+backgroundColor = "#100E0D"
+secondaryBackgroundColor = "#211913"
+textColor = "#F8EDE0"
 font = "Inter, sans-serif"
 headingFont = "'Playfair Display', Georgia, serif"
 
