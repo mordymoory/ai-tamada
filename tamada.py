@@ -27,6 +27,8 @@ def print_preview(session):
     print(f"По плану: {planned} мин. В сценарии: {presenter.scenario_minutes(rows)} мин.")
     for row in rows:
         print(f"{row[const.ORDER]}. {row[const.TITLE]} · {row[const.DURATION_MIN]} мин. [{row[const.CARD_ID]}]")
+    for tip in presenter.adjustment_messages(rows, session["extras"], planned):
+        print(tip)
     if session["missing"]:
         print(msg.MISSING_BLOCKS.format(const.LIST_SEPARATOR.join(session["missing"])))
 
@@ -43,15 +45,15 @@ def show_host(session, report_dir=None):
                   f"Пропущено: {session['skipped']}.")
             label = "Остаток до плана" if balance >= 0 else "Перебор относительно плана"
             print(f"{label}: {abs(balance)} мин.")
+            print(presenter.analysis_totals(session))
             print(presenter.finish(session))
             if session["summary_save_error"]:
                 print(msg.SUMMARY_SAVE_ERROR, file=sys.stderr)
-            if report_dir is not None:
-                try:
-                    files = presenter.save_report(session, report_dir)
-                    print("Отчёты: " + ", ".join(str(path) for path in files.values()))
-                except (OSError, ValueError, ImportError) as error:
-                    print(f"Не удалось сохранить отчёт ({type(error).__name__}).", file=sys.stderr)
+            try:
+                files = presenter.save_report(session, report_dir)
+                print("Отчёты: " + ", ".join(str(path) for path in files.values()))
+            except (OSError, ValueError, ImportError) as error:
+                print(f"Не удалось сохранить отчёт ({type(error).__name__}).", file=sys.stderr)
             if read_command("Заново / выход: ") != "заново":
                 return
             presenter.start(session)
@@ -109,6 +111,7 @@ def main(argv=None):
         print(const.LOG_UNAVAILABLE, file=sys.stderr)
     print(result.message)
     if result.status != const.READY:
+        print(presenter.analysis_totals({"analysis_records": [presenter.analysis_record(result)]}))
         return const.EXIT_SUCCESS
     if result.constraints:
         print(const.CONSTRAINTS_LABEL + const.CONSTRAINT_SEPARATOR.join(result.constraints))
