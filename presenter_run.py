@@ -2,22 +2,63 @@
 
 import csv
 from io import StringIO
-import json
 import os
 from pathlib import Path
 
 import constants as const
 import host_analytics
 import event_reporting
+import messages as msg
+from knowledge import KnowledgeError
+from scenario_preview import load_scenario_knowledge
 
 
 def scenario_minutes(rows):
     return sum(row[const.DURATION_MIN] for row in rows)
 
 
-def new_session(rows, missing, extras, reserves, result, run_id):
+def analysis_record(result):
+    return {"kind": const.ANALYSIS_KIND, "result": {
+        "status": result.status, "event_type": result.event_type,
+    }}
+
+
+def new_session(rows, missing, extras, reserves, result, run_id, *, analysis_records=None):
+    if analysis_records is None:
+        analysis_records = (analysis_record(result),)
+    try:
+        cards = load_scenario_knowledge().cards
+    except (OSError, KnowledgeError):
+        cards = ()
     return dict(rows=rows, missing=missing, extras=extras, reserves=reserves,
-                result=result, run_id=run_id)
+                result=result, run_id=run_id, analysis_records=tuple(analysis_records),
+                database_cards=cards)
+
+
+def adjustment_messages(rows, extras, planned):
+    """Use the same timing recommendations in both interfaces."""
+    delta = scenario_minutes(rows) - planned
+    if delta > 0:
+        yield msg.OVER_PLAN.format(delta)
+        for row in sorted(rows, key=lambda row: row[const.DURATION_MIN], reverse=True)[:const.MAX_ADJUSTMENTS]:
+            yield msg.SHORTEN_BLOCK.format(row[const.TITLE], row[const.CARD_ID], row[const.DURATION_MIN])
+    elif delta < 0:
+        yield msg.UNDER_PLAN.format(-delta)
+        left = -delta
+        added = False
+        for card in extras:
+            minutes = card[const.DURATION_MIN]
+            if minutes <= left:
+                yield msg.ADD_BLOCK.format(card[const.TITLE], card[const.ID], minutes)
+                left -= minutes
+                added = True
+        if not added:
+            yield msg.NO_EXTRA_BLOCKS
+
+
+def analysis_totals(session):
+    statuses = [record["result"]["status"] for record in session["analysis_records"]]
+    return f"«Не знаю»: {statuses.count(const.UNKNOWN)}. Отказы: {statuses.count(const.REFUSED)}."
 
 
 def record_current(session):
@@ -26,6 +67,7 @@ def record_current(session):
         event_reporting.log_block_shown(
             row[const.CARD_ID], row[const.ORDER], run_id=session["run_id"],
             title=row[const.TITLE], duration_min=row[const.DURATION_MIN], section=row.get(const.SECTION),
+            attempt=session["attempt"],
         )
     except OSError:
         session["log_unavailable"] = True
@@ -37,7 +79,7 @@ def log_host_action(session, action, row, *, request, response, source, replacem
             action, request=request, response=response, source=source,
             run_id=session["run_id"], card_id=row[const.CARD_ID], order=row[const.ORDER],
             replacement_card_id=None if replacement is None else replacement[const.CARD_ID],
-            path=event_reporting.LOG,
+            path=event_reporting.LOG, attempt=session["attempt"],
         )
     except OSError:
         session["log_unavailable"] = True
@@ -48,6 +90,7 @@ def start(session):
         return False
     session.update(
         remaining=list(session["rows"]),
+        attempt=session.get("attempt", 0) + 1,
         alternatives={order: list(rows) for order, rows in session["reserves"].items()},
         completed_minutes=0,
         completed=0,
@@ -67,11 +110,12 @@ def advance(session, skip=False):
     if not session["remaining"] or session["paused"] or (skip and not session["offer_skip"]):
         return False
     row = session["remaining"].pop(0)
+    original = next(item for item in session["rows"] if item[const.ORDER] == row[const.ORDER])
     session["outcomes"].append({
         "card_id": row[const.CARD_ID],
         "title": row[const.TITLE],
         "section": row.get(const.SECTION, session["result"].event_type),
-        "planned_minutes": row[const.DURATION_MIN],
+        "planned_minutes": original[const.DURATION_MIN],
         "actual_minutes": 0 if skip else row[const.DURATION_MIN],
         "status": "skipped" if skip else "completed",
     })
@@ -138,7 +182,7 @@ def finish(session):
     if session["summary"] is None:
         planned, completed, _, _ = metrics(session)
         args = dict(planned_minutes=planned, actual_minutes=completed,
-                    block_count=session["completed"], run_id=session["run_id"])
+                    block_count=session["completed"], run_id=session["run_id"], attempt=session["attempt"])
         try:
             session["summary"] = event_reporting.summarize(
                 **args, journal_path=event_reporting.LOG
@@ -153,15 +197,11 @@ def finish(session):
 def build_report(session):
     if session["remaining"]:
         raise ValueError("Отчёт доступен после завершения сценария.")
-    try:
-        records = [json.loads(line) for line in
-                   event_reporting.read_run_journal(session["run_id"], path=event_reporting.LOG).splitlines()]
-    except OSError:
-        records = []
     return host_analytics.build_analytics(
         planned_minutes=session["result"].duration_min,
         outcomes=session["outcomes"],
-        analysis_records=records,
+        analysis_records=session["analysis_records"],
+        cards=session["database_cards"],
     )
 
 
@@ -182,7 +222,9 @@ def report_downloads(session):
     files = host_analytics.render_analytics(build_report(session))
     files["program.csv"] = program_csv(session["rows"])
     try:
-        journal = event_reporting.read_run_journal(session["run_id"], path=event_reporting.LOG)
+        journal = event_reporting.read_run_journal(
+            session["run_id"], path=event_reporting.LOG, attempt=session["attempt"], shareable=True
+        )
         if journal:
             files["journal.jsonl"] = journal.encode(const.TEXT_ENCODING)
     except OSError:
@@ -190,16 +232,20 @@ def report_downloads(session):
     return files
 
 
-def save_report(session, output_dir):
-    output_dir = Path(output_dir)
+def save_report(session, output_dir=None):
+    standard = output_dir is None
+    output_dir = const.ROOT / "output" if standard else Path(output_dir)
     files = report_downloads(session)
     output_dir.mkdir(parents=True, exist_ok=True)
+    saved = {}
     for name, data in files.items():
-        path = output_dir / name
+        path = output_dir / "charts" / name if standard and name.endswith(".png") else output_dir / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        saved[name] = path
         if name == "journal.jsonl":
             fd = os.open(path, os.O_CREAT | os.O_WRONLY | os.O_TRUNC, 0o600)
             with os.fdopen(fd, "wb") as stream:
                 stream.write(data)
         else:
             path.write_bytes(data)
-    return {name: output_dir / name for name in files}
+    return saved

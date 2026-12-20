@@ -66,32 +66,45 @@ def log_analysis(text, result, *, path=LOG, token=None, run_id=None):
 
 
 def log_block_shown(card_id, order, *, source=const.BASE, path=LOG, run_id=None,
-                    title=None, duration_min=None, section=None, token=None):
+                    title=None, duration_min=None, section=None, token=None, attempt=None):
     if not isinstance(card_id, str) or not card_id.strip():
         raise ValueError(msg.INVALID_CARD_ID)
     if type(order) is not int or order < const.FIRST_BLOCK_NUMBER:
         raise ValueError(msg.INVALID_ORDER)
-    details = {"title": title, "duration_min": duration_min, "section": section}
+    details = {"title": title, "duration_min": duration_min, "section": section, "attempt": attempt}
     append_record(const.BLOCK_SHOWN_KIND, source=source, path=path, run_id=run_id,
                   card_id=card_id, order=order, token=token,
                   **{key: value for key, value in details.items() if value is not None})
 
 
 def log_host_action(action, *, request, response, run_id, source=None, card_id=None,
-                    replacement_card_id=None, order=None, path=LOG, token=None):
+                    replacement_card_id=None, order=None, path=LOG, token=None, attempt=None):
     """Record a completed host action, rather than a UI redraw."""
     if action not in HOST_ACTION_SOURCES:
         raise ValueError(f"Неизвестное действие ведущего: {action}")
     details = {"card_id": card_id, "replacement_card_id": replacement_card_id,
-               "order": order}
+               "order": order, "attempt": attempt}
     append_record(HOST_ACTION_KIND, source=HOST_ACTION_SOURCES[action] if source is None else source,
                   path=path, token=token, run_id=run_id, action=action, request=request,
                   response=response,
                   **{key: value for key, value in details.items() if value is not None})
 
 
-def read_run_journal(run_id, *, path=LOG):
-    """Return sanitized JSONL for one run only; never export unrelated events."""
+def _shareable_record(record):
+    """Export structured evidence only, not entered text or generated prose."""
+    fields = ("time", "kind", "source", "run_id", "attempt", "action", "card_id",
+              "replacement_card_id", "order", "duration_min", "planned_minutes",
+              "actual_minutes", "block_count")
+    result = {key: record[key] for key in fields if key in record}
+    if record.get("kind") == const.ANALYSIS_KIND and isinstance(record.get("result"), dict):
+        analysis = record["result"]
+        result["result"] = {key: analysis[key] for key in ("status", "event_type", "duration_min")
+                            if key in analysis}
+    return result
+
+
+def read_run_journal(run_id, *, path=LOG, attempt=None, shareable=False):
+    """Read one run, optionally limiting host events to the latest attempt."""
     if not isinstance(run_id, str) or not run_id.strip():
         raise ValueError("Для выгрузки нужен идентификатор сеанса ведущего.")
     secrets = _active_secrets()
@@ -103,6 +116,11 @@ def read_run_journal(run_id, *, path=LOG):
                     try:
                         record = json.loads(line)
                         if isinstance(record, dict) and record.get(const.RUN_ID) == run_id:
+                            if (attempt is not None and record.get("kind") != const.ANALYSIS_KIND
+                                    and record.get("attempt") != attempt):
+                                continue
+                            if shareable:
+                                record = _shareable_record(record)
                             lines.append(json.dumps(_redact(record, secrets),
                                                     ensure_ascii=False, allow_nan=False))
                     except ValueError:
@@ -113,7 +131,7 @@ def read_run_journal(run_id, *, path=LOG):
 
 
 def summarize(*, planned_minutes, actual_minutes, block_count, token=None,
-              client=complete, journal_path=None, run_id=None):
+              client=complete, journal_path=None, run_id=None, attempt=None):
     """The model may order two approved lines, never generate numbers or claims."""
     values = (planned_minutes, actual_minutes, block_count)
     if any(type(value) is not int or value < 0 for value in values):
@@ -141,5 +159,6 @@ def summarize(*, planned_minutes, actual_minutes, block_count, token=None,
     if journal_path is not None:
         append_record(const.SUMMARY_KIND, source=source, path=journal_path, token=token,
                       run_id=run_id, response=summary, planned_minutes=planned_minutes,
-                      actual_minutes=actual_minutes, block_count=block_count)
+                      actual_minutes=actual_minutes, block_count=block_count,
+                      **({"attempt": attempt} if attempt is not None else {}))
     return summary

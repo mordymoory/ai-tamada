@@ -74,22 +74,12 @@ def show_preview(rows, missing, extras, planned):
         f'<div><dt>В сценарии</dt><dd>{total} <small>мин.</small></dd></div></dl>',
         unsafe_allow_html=True,
     )
-    if total > planned:
-        over = total - planned
-        st.warning(msg.OVER_PLAN.format(over))
-        longest = sorted(rows, key=lambda row: row[const.DURATION_MIN], reverse=True)
-        for row in longest[:const.MAX_ADJUSTMENTS]:
-            st.write(msg.SHORTEN_BLOCK.format(
-                row[const.TITLE], row[const.CARD_ID], row[const.DURATION_MIN]
-            ))
-    elif total < planned:
-        st.info(msg.UNDER_PLAN.format(planned - total))
-        if not extras:
-            st.write(msg.NO_EXTRA_BLOCKS)
-        for card in extras:
-            st.write(msg.ADD_BLOCK.format(
-                card[const.TITLE], card[const.ID], card[const.DURATION_MIN]
-            ))
+    tips = iter(presenter.adjustment_messages(rows, extras, planned))
+    heading = next(tips, None)
+    if heading:
+        (st.warning if total > planned else st.info)(heading)
+        for tip in tips:
+            st.write(tip)
     if missing:
         st.warning(msg.MISSING_BLOCKS.format(const.LIST_SEPARATOR.join(missing)))
 
@@ -165,6 +155,7 @@ def show_host(session):
         summary = presenter.finish(session)
         if session["summary_save_error"]:
             st.caption(msg.SUMMARY_SAVE_ERROR)
+        st.caption(presenter.analysis_totals(session))
         st.text(summary)
         if st.button("Подготовить отчёт", key="prepare_host_report"):
             try:
@@ -172,7 +163,8 @@ def show_host(session):
             except (OSError, ValueError, ImportError) as error:
                 st.warning(f"Не удалось подготовить отчёт ({type(error).__name__}).")
         for filename, data in session.get("report_files", {}).items():
-            mime = "image/png" if filename.endswith(".png") else "text/csv"
+            mime = ("image/png" if filename.endswith(".png") else
+                    "application/x-ndjson" if filename.endswith(".jsonl") else "text/csv")
             st.download_button(f"Скачать {filename}", data, file_name=filename, mime=mime,
                                key=f"host_download_{filename}")
         st.button("Заново", on_click=start_scenario)
@@ -204,6 +196,8 @@ def prepare_scenario(event):
         st.error(msg.CONFIG_LOAD_ERROR)
         return
 
+    records = st.session_state.setdefault("analysis_records", [])
+    records.append(presenter.analysis_record(result))
     run_id = uuid4().hex
     try:
         log_analysis(event, result, run_id=run_id)
@@ -225,7 +219,7 @@ def prepare_scenario(event):
         st.warning(msg.NO_MATCH_HINT.format(const.NO_RESULTS))
         return
     st.session_state[const.RUN_STATE] = presenter.new_session(
-        rows, missing, extras, reserves, result, run_id
+        rows, missing, extras, reserves, result, run_id, analysis_records=records
     )
 
 

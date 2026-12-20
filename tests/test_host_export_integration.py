@@ -17,7 +17,7 @@ def test_replacement_and_skip_export_matches_metrics(tmp_path, monkeypatch):
     initial_log = event_reporting.log_block_shown
     monkeypatch.setattr(event_reporting, "log_block_shown",
                         lambda *a, **k: initial_log(*a, **k, path=log))
-    text = "День рождения на 20 минут. Будут дети. Без музыки."
+    text = (Path(__file__).resolve().parents[1] / "examples/test_event_1.txt").read_text().strip()
     config = load_config()
     result = analyze_event(text, settings=config)
     event_reporting.log_analysis(text, result, path=log, run_id="control")
@@ -44,7 +44,10 @@ def test_replacement_and_skip_export_matches_metrics(tmp_path, monkeypatch):
         assert sum(int(row["duration_min"]) for row in table) == 20
     with files["report.csv"].open(encoding="utf-8", newline="") as stream:
         report = list(csv.DictReader(stream, delimiter=";"))
+        changed = next(row for row in report if row["card_id"] == replacement[const.CARD_ID])
+        assert (int(changed["planned_minutes"]), int(changed["actual_minutes"])) == (5, 3)
         total = next(row for row in report if row["record"] == "total")
+        assert total["refused"] == total["unknown"] == "0"
         assert int(total["actual_minutes"]) == presenter.metrics(session)[1]
     assert len([name for name in files if name.endswith(".png")]) == 3
     assert all(path.read_bytes().startswith(b"\x89PNG\r\n\x1a\n")
@@ -55,6 +58,17 @@ def test_replacement_and_skip_export_matches_metrics(tmp_path, monkeypatch):
     assert "replacement" in [row.get("action") for row in journal]
     assert "skipped" in [row.get("action") for row in journal]
     assert journal[-1]["source"] == "fallback"
+    assert sorted(dict(presenter.build_report(session).cards_by_section).values()) == [20, 21, 21, 21, 21]
+    assert journal[0]["kind"] == const.ANALYSIS_KIND
+    assert "request" not in journal[0] and "message" not in journal[0]["result"]
+    assert text in log.read_text()
     assert presenter.start(session)
     assert session["outcomes"] == []
+    while session["remaining"]:
+        assert presenter.advance(session)
+    presenter.finish(session)
+    restarted = presenter.report_downloads(session)["journal.jsonl"].decode()
+    second_attempt = [json.loads(line) for line in restarted.splitlines()]
+    assert all(record.get("attempt") == 2 for record in second_attempt[1:])
+    assert not any(record["kind"] == "host_action" for record in second_attempt)
 

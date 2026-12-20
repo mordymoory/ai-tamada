@@ -72,7 +72,10 @@ def test_console_preview_and_host_match_streamlit(tmp_path, monkeypatch, capsys)
 
     commands = iter(["да", *(action.lower() for action in actions), "выход"])
     monkeypatch.setattr(builtins, "input", lambda prompt: next(commands))
+    monkeypatch.setattr("constants.ROOT", tmp_path)
     assert main(["--event", str(event), "--host"]) == 0
+    assert (tmp_path / "output" / "program.csv").is_file()
+    assert len(list((tmp_path / "output" / "charts").glob("*.png"))) == 3
     output = capsys.readouterr().out
     preview = re.findall(r"^\d+\. (.+) · (\d+) мин\. \[([^\]]+)\]$", output, re.M)
     assert preview == [(row["title"], str(row["duration_min"]), row["card_id"]) for row in cards]
@@ -99,3 +102,16 @@ def test_console_does_not_start_without_confirmation(tmp_path, monkeypatch, caps
     assert main(["--event", str(event), "--host"]) == 0
     assert shown == []
     assert "В сценарии:" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(("description", "tip"), [
+    ("День рождения на 1 минуту.", "Вариант: сократить программу"),
+    ("День рождения на 90 минут.", "Вариант: добавить"),
+])
+def test_console_suggests_specific_timing_adjustments(description, tip, tmp_path, monkeypatch, capsys):
+    event = tmp_path / "event.txt"
+    event.write_text(description, encoding="utf-8")
+    monkeypatch.setenv("GIGACHAT_TOKEN", "")
+    monkeypatch.setattr("tamada.log_analysis", lambda *a, **k: None)
+    assert main(["--event", str(event)]) == 0
+    assert tip in capsys.readouterr().out

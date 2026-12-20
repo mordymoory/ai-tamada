@@ -27,19 +27,16 @@ class HostAnalytics:
     outcomes: tuple[BlockOutcome, ...]
     requests_by_type: tuple[tuple[str, int], ...]
     report_date: date
+    cards_by_section: tuple[tuple[str, int], ...]
+    unknown: int
+    refused: int
 
     @property
     def actual_minutes(self):
         return sum(row.actual_minutes for row in self.outcomes)
 
-    @property
-    def cards_by_section(self):
-        return tuple(sorted(Counter(
-            row.section for row in self.outcomes if row.status == "completed"
-        ).items()))
-
-
-def build_analytics(*, planned_minutes, outcomes, analysis_records, run_id=None, report_date=None):
+def build_analytics(*, planned_minutes, outcomes, analysis_records, cards=(),
+                    run_id=None, report_date=None):
     """Take final slot outcomes and already parsed, authorized analysis records."""
     rows = tuple(BlockOutcome(
         card_id=row["card_id"], title=row["title"], section=row["section"],
@@ -57,16 +54,24 @@ def build_analytics(*, planned_minutes, outcomes, analysis_records, run_id=None,
         raise ValueError("Durations must be non-negative integer minutes")
 
     requests = Counter()
+    statuses = Counter()
     for record in analysis_records:
         if not isinstance(record, Mapping) or record.get("kind") != const.ANALYSIS_KIND:
             continue
         if run_id is not None and record.get("run_id") != run_id:
             continue
         result = record.get("result")
-        kind = result.get("event_type") if isinstance(result, Mapping) else None
+        if not isinstance(result, Mapping):
+            continue
+        status = result.get("status", record.get("source"))
+        if status in (const.UNKNOWN, const.REFUSED):
+            statuses[status] += 1
+        kind = result.get("event_type")
         requests[kind.strip() if isinstance(kind, str) and kind.strip() else "Не определён"] += 1
     report_date = report_date if report_date is not None else datetime.now(timezone.utc).date()
-    return HostAnalytics(planned_minutes, rows, tuple(sorted(requests.items())), report_date)
+    sections = Counter(card[const.SECTION] for card in cards)
+    return HostAnalytics(planned_minutes, rows, tuple(sorted(requests.items())), report_date,
+                         tuple(sorted(sections.items())), statuses[const.UNKNOWN], statuses[const.REFUSED])
 
 
 def _csv_text(value):
@@ -79,15 +84,16 @@ def _csv(report):
     output = StringIO(newline="")
     writer = csv.writer(output, delimiter=";")
     writer.writerow(("record", "block", "card_id", "title", "section", "status",
-                     "planned_minutes", "actual_minutes", "request_type", "requests"))
+                     "planned_minutes", "actual_minutes", "request_type", "requests", "unknown", "refused"))
     for number, row in enumerate(report.outcomes, start=1):
         writer.writerow(("block", number, _csv_text(row.card_id), _csv_text(row.title),
                          _csv_text(row.section), row.status, row.planned_minutes,
-                         row.actual_minutes, "", ""))
+                         row.actual_minutes, "", "", "", ""))
     writer.writerow(("total", "", "", "", "", "", report.planned_minutes,
-                     report.actual_minutes, "", sum(count for _, count in report.requests_by_type)))
+                     report.actual_minutes, "", sum(count for _, count in report.requests_by_type),
+                     report.unknown, report.refused))
     for kind, count in report.requests_by_type:
-        writer.writerow(("request_type", "", "", "", "", "", "", "", _csv_text(kind), count))
+        writer.writerow(("request_type", "", "", "", "", "", "", "", _csv_text(kind), count, "", ""))
     return output.getvalue().encode("utf-8")
 
 
@@ -149,7 +155,7 @@ def render_analytics(report):
             report_date=report.report_date,
         ),
         "cards-by-section.png": _figure(
-            "Проведённые карточки по разделам", "Карточки",
+            "Карточки базы по разделам", "Карточки",
             [name for name, _ in sections], [count for _, count in sections],
             report_date=report.report_date,
         ),
