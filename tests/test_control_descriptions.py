@@ -117,9 +117,8 @@ def test_metrics_after_replacement_and_skip(settings):
     pr.advance(session)
     assert pr.metrics(session) == (90, 7, 18, 83)
     pr.replace(session)
-    assert session["remaining"][0]["card_id"] == "dr-19"
-    assert pr.metrics(session)[2] == 14
-    pr.replace(session)
+    assert session["remaining"][0]["card_id"] == "dr-20"
+    assert pr.metrics(session)[2] == 15
     pr.replace(session)
     assert session["offer_skip"]
     assert pr.advance(session, skip=True)
@@ -160,7 +159,7 @@ def test_restart_restores_scenario_and_reserves(settings):
     pr.start(session)
     assert len(session["remaining"]) == 6
     assert (session["completed"], session["completed_minutes"], session["skipped"]) == (0, 0, 0)
-    assert [row["card_id"] for row in session["alternatives"][3]] == ["dr-19", "dr-20"]
+    assert [row["card_id"] for row in session["alternatives"][3]] == ["dr-20"]
 
 
 def test_streamlit_buttons():
@@ -188,7 +187,6 @@ def test_streamlit_buttons():
     click("Не хотят")
     assert "Пропустить блок" not in labels()
     click("Не хотят")
-    click("Не хотят")
     assert "Пропустить блок" in labels()
     click("Пропустить блок")
     assert "Пропустить блок" not in labels()
@@ -209,7 +207,7 @@ def test_streamlit_missing_duration_has_no_scenario():
 def test_reserves_exist_only_for_contest_block(settings):
     *_, reserves = scenario(BIRTHDAY, settings)
     assert {order: [row["card_id"] for row in rows] for order, rows in reserves.items() if rows} == {
-        3: ["dr-19", "dr-20"]}
+        3: ["dr-20"]}
 
 
 @pytest.mark.parametrize("order", [1, 2, 4, 5, 6])
