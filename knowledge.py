@@ -11,6 +11,7 @@ from pathlib import Path
 import constants as const
 import messages as msg
 from config import CONFIG_FILE, KNOWLEDGE_FILE
+from event_rules import is_active_contest
 from text_normalization import normalize
 
 
@@ -123,7 +124,7 @@ def _blocks_for(card, tags):
 
 
 def search_cards(cards, *, section, block, config, query=const.EMPTY_TEXT, required_tags=(),
-                 music_available=False, exact=False, reserve=False):
+                 music_available=False, exact=False, reserve=False, calm_contests=False):
     """Выдать до трёх обычных или запасных карточек для блока."""
     tag_weight, title_weight, body_weight, threshold = _search_rules(config)
     section = normalize(section)
@@ -145,6 +146,8 @@ def search_cards(cards, *, section, block, config, query=const.EMPTY_TEXT, requi
         if block not in _blocks_for(card, tags) or not required <= tags:
             continue
         if not music_available and const.MUSIC_TAG in tags:
+            continue
+        if calm_contests and block == "конкурс" and is_active_contest(card[const.TITLE], card[const.BODY], tags):
             continue
 
         title_words = _words(card[const.TITLE])

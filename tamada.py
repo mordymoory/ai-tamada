@@ -114,7 +114,7 @@ def main(argv=None):
         print(const.CONSTRAINTS_LABEL + const.CONSTRAINT_SEPARATOR.join(result.constraints))
     try:
         rows, missing, extras, reserves = build_scenario(
-            text, result.event_type, result.duration_min, settings
+            text, result.event_type, result.duration_min, settings, constraints=result.constraints,
         )
     except (OSError, KnowledgeError):
         parser.error(msg.DATABASE_ERROR)
