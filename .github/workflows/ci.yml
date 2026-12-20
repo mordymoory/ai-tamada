@@ -26,4 +26,4 @@ jobs:
       - name: Run pytest
         run: python -m pytest -q
       - name: Verify the entry point
-        run: python tamada.py --event examples/event.txt
+        run: python main.py --event examples/event.txt

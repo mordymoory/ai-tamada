@@ -130,7 +130,3 @@ def main(argv=None):
         presenter.start(session)
         show_host(session, report_dir=args.report_dir)
     return const.EXIT_SUCCESS
-
-
-if __name__ == const.MAIN_MODULE:
-    raise SystemExit(main())

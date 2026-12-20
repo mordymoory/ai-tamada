@@ -12,7 +12,7 @@ import constants as const
 import messages as msg
 from config import ConfigError
 from event_analysis import analyze_event, load_config
-from event_reporting import log_analysis
+import event_reporting
 import presenter_run as presenter
 from knowledge import KnowledgeError
 from scenario_preview import build_scenario
@@ -199,7 +199,7 @@ def prepare_scenario(event):
     records.append(presenter.analysis_record(result))
     run_id = uuid4().hex
     try:
-        log_analysis(event, result, run_id=run_id)
+        event_reporting.log_analysis(event, result, run_id=run_id)
     except OSError:
         st.caption("Локальный журнал недоступен.")
 
@@ -257,7 +257,3 @@ def main():
             st.text(const.CONSTRAINTS_LABEL + const.CONSTRAINT_SEPARATOR.join(result.constraints))
         show_preview(session["rows"], session["missing"], session["extras"], result.duration_min)
         st.button("Подтвердить сценарий", key=const.START_KEY, on_click=start_scenario, type="primary")
-
-
-if __name__ == const.MAIN_MODULE:
-    main()

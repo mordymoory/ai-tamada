@@ -179,31 +179,3 @@ def suggest_fix(df, cards, target):
         answers.append("Одной карточкой не исправить — нужна комбинация правок")
 
     return answers[:MAX_SUGGESTIONS]
-
-
-if __name__ == "__main__":
-    cards = load_cards()
-
-    selected = [
-        "dr-01", "dr-02", "dr-03", "dr-04", "dr-05", "dr-06",
-        "trap-01", "trap-02", "trap-03", "trap-04", "dr-999"
-    ]
-    target = 22
-
-    df, errors = make_table(selected, cards)
-
-    print("Ошибки / отклонённые:")
-    for e in errors:
-        print(" -", e)
-
-    print("\nТаблица сценария:")
-    print(df.to_string(index=False))
-
-    total, diff, status = count_time(df, target)
-    print("\nСумма кодом:", total)
-    print("Сумма pandas:", int(df["минуты"].sum()))
-    print("Статус:", status)
-
-    print("\nДопустимые правки:")
-    for a in suggest_fix(df, cards, target):
-        print(" -", a)

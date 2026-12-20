@@ -19,7 +19,7 @@ def test_form_runs_fallback_and_requests_missing_duration(tmp_path, monkeypatch)
 
     monkeypatch.setenv("GIGACHAT_TOKEN", "")
     monkeypatch.setattr(event_reporting, "log_analysis", write_local_log)
-    app = AppTest.from_file(str(ROOT / "app.py"), default_timeout=10).run()
+    app = AppTest.from_file(str(ROOT / "main.py"), default_timeout=10).run()
 
     app.text_area[0].set_value("Свадьба на 60 минут. Без алкоголя.")
     app.button[0].click().run()
@@ -42,7 +42,7 @@ def test_host_confirms_replaces_skips_and_finishes(tmp_path, monkeypatch):
         event_reporting, "log_block_shown",
         lambda card_id, order, **kwargs: shown.append((card_id, order, kwargs["run_id"])),
     )
-    app = AppTest.from_file(str(ROOT / "app.py"), default_timeout=10).run()
+    app = AppTest.from_file(str(ROOT / "main.py"), default_timeout=10).run()
 
     def click(label):
         next(button for button in app.button if button.label == label).click().run()
@@ -90,8 +90,8 @@ def test_report_counts_only_analysis_in_current_streamlit_session(monkeypatch):
     monkeypatch.setattr(event_reporting, "log_analysis", lambda *a, **k: None)
     monkeypatch.setattr(event_reporting, "log_block_shown", lambda *a, **k: None)
     monkeypatch.setattr(event_reporting, "log_host_action", lambda *a, **k: None)
-    first = AppTest.from_file(str(ROOT / "app.py"), default_timeout=10).run()
-    second = AppTest.from_file(str(ROOT / "app.py"), default_timeout=10).run()
+    first = AppTest.from_file(str(ROOT / "main.py"), default_timeout=10).run()
+    second = AppTest.from_file(str(ROOT / "main.py"), default_timeout=10).run()
 
     def submit(app, text):
         app.text_area[0].set_value(text)

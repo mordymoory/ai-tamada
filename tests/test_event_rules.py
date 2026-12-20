@@ -60,7 +60,7 @@ def test_streamlit_refuses_and_filters_known_constraints(monkeypatch):
     monkeypatch.setenv("GIGACHAT_TOKEN", "test-token")
     monkeypatch.setattr(event_analysis, "complete_with_deadline", unexpected)
     monkeypatch.setattr(event_reporting, "log_analysis", lambda *a, **k: None)
-    app = AppTest.from_file(str(ROOT / "app.py"), default_timeout=20).run()
+    app = AppTest.from_file(str(ROOT / "main.py"), default_timeout=20).run()
     app.text_area[0].set_value("День рождения на 20 минут. Нужен тост про религию.")
     app.button[0].click().run()
     assert not app.exception and not app.dataframe

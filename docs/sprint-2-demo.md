@@ -2,15 +2,15 @@
 
 ## Быстрый запуск
 
-В готовом окружении: `python -m streamlit run app.py`. Если не хватает зависимостей: `python -m pip install -r requirements.txt`.
+В готовом окружении: `python -m streamlit run main.py`. Если не хватает зависимостей: `python -m pip install -r requirements.txt`.
 
 Для показа без сети оставьте `GIGACHAT_TOKEN` пустым. В Streamlit вставьте текст из `examples/test_event_1.txt`, нажмите «Собрать сценарий» и «Подтвердить сценарий». Покажите «Стоп» / «Продолжить», «Повтори», «Не хотят» и «Далее». Замена берётся из раздела исходной карточки; если подходящей нет, можно пропустить блок. После финала нажмите «Подготовить отчёт». «Заново» очищает итоги и начинается первый блок.
 
 Та же логика в консоли:
 
 ```bash
-GIGACHAT_TOKEN='' GIGACHAT_TEMPERATURE=0.0 python tamada.py --event examples/test_event_1.txt --host --report-dir output/demo-1
-GIGACHAT_TOKEN='' GIGACHAT_TEMPERATURE=0.0 python tamada.py --event examples/test_event_2.txt --host --report-dir output/demo-2
+GIGACHAT_TOKEN='' GIGACHAT_TEMPERATURE=0.0 python main.py --event examples/test_event_1.txt --host --report-dir output/demo-1
+GIGACHAT_TOKEN='' GIGACHAT_TEMPERATURE=0.0 python main.py --event examples/test_event_2.txt --host --report-dir output/demo-2
 ```
 
 Команды: `да`, `далее`, `стоп`, `продолжить`, `повтори`, `не хотят`, `пропустить блок` (только когда нет замены), `заново`, `выход`.

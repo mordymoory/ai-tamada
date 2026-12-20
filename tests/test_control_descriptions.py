@@ -163,7 +163,7 @@ def test_restart_restores_scenario_and_reserves(settings):
 
 
 def test_streamlit_buttons():
-    app = AppTest.from_file(str(ROOT / "app.py"), default_timeout=20).run()
+    app = AppTest.from_file(str(ROOT / "main.py"), default_timeout=20).run()
     app.text_area[0].set_value(BIRTHDAY)
     app.button[0].click().run()
     assert not app.exception
@@ -194,7 +194,7 @@ def test_streamlit_buttons():
 
 
 def test_streamlit_missing_duration_has_no_scenario():
-    app = AppTest.from_file(str(ROOT / "app.py"), default_timeout=20).run()
+    app = AppTest.from_file(str(ROOT / "main.py"), default_timeout=20).run()
     app.text_area[0].set_value(WEDDING)
     app.button[0].click().run()
     assert not app.exception

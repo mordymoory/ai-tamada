@@ -32,7 +32,7 @@ def run_scenario(base, checksum, log):
         "PYTHONIOENCODING": "utf-8",
     }
     return subprocess.run(
-        [sys.executable, str(ROOT / "tamada.py"), "--event", str(EVENT)],
+        [sys.executable, str(ROOT / "main.py"), "--event", str(EVENT)],
         env=env, cwd=ROOT, capture_output=True, encoding="utf-8", timeout=15,
     )
 
