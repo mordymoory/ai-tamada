@@ -210,7 +210,7 @@ def prepare_scenario(event):
     try:
         with st.spinner("Подбираем карточки и считаем минуты…"):
             rows, missing, extras, reserves = build_scenario(
-                event, result.event_type, result.duration_min, settings,
+                event, result.event_type, result.duration_min, settings, constraints=result.constraints,
             )
     except (OSError, KnowledgeError):
         st.error(msg.DATABASE_ERROR)

@@ -4,6 +4,7 @@ from itertools import product
 
 import constants as const
 from config import HASH_FILE, KNOWLEDGE_FILE
+from event_rules import selection_policy
 from knowledge import load_knowledge, search_cards
 
 
@@ -24,16 +25,20 @@ def build_preview(description, event_type, planned_minutes, settings):
     return rows, missing, extras
 
 
-def build_scenario(description, event_type, planned_minutes, settings, *, include_reserves=True):
+def build_scenario(description, event_type, planned_minutes, settings, *, include_reserves=True, constraints=()):
     """Подобрать сценарий, дополнительные блоки и замены для ведущего."""
     base = load_scenario_knowledge()
+    policy = selection_policy(description, constraints)
     blocks = []
     missing = []
     for block in const.BLOCKS:
+        if block in policy.excluded_blocks:
+            continue
         # Минуты нужны для суммы. Если они не заданы, пробуем следующую карточку.
         cards = search_cards(
             base.cards, section=event_type, block=block, config=settings,
-            query=description, required_tags=const.PREVIEW_TAGS,
+            query=description, required_tags=policy.required_tags, music_available=policy.music_available,
+            calm_contests=policy.calm_contests,
         )
         timed = [item for item in cards if const.DURATION_MIN in item]
         if timed:
@@ -83,7 +88,8 @@ def build_scenario(description, event_type, planned_minutes, settings, *, includ
             order, block = row[const.ORDER], row[const.TYPE]
             candidates = search_cards(
                 base.cards, section=card[const.SECTION], block=block, config=settings,
-                query=description, required_tags=const.PREVIEW_TAGS, reserve=True,
+                query=description, required_tags=policy.required_tags, music_available=policy.music_available,
+                reserve=True, calm_contests=policy.calm_contests,
             )
             reserves[order] = [
                 make_row(order, block, candidate)

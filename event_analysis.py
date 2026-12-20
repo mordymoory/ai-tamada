@@ -14,6 +14,7 @@ import constants as const
 import messages as msg
 import config
 from constants import ENV_FILE
+from event_rules import is_forbidden
 from prompts import event_messages
 from text_normalization import normalize
 
@@ -139,7 +140,7 @@ def analyze_event(text, *, settings=None, token=None, client=complete):
     settings = load_config() if settings is None else settings
     token = get_gigachat_token() if token is None else token
     normalized = normalize(text)
-    if any(contains(normalized, word) for word in settings[const.FORBIDDEN_WORDS]):
+    if is_forbidden(text, settings[const.FORBIDDEN_WORDS], settings.get("forbidden_topic_stems", ())):
         return EventAnalysis(
             status=const.REFUSED, event_type=None, duration_min=None, constraints=(),
             source=const.REFUSED, message=msg.REFUSAL,

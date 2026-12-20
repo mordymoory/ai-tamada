@@ -452,9 +452,6 @@ class TestRefusal:
         for text in ("Свадьба на 30 минут", "День рождения на 20 минут без алкоголя"):
             assert analyze_event(text, token="").status == "ready"
 
-    @pytest.mark.xfail(strict=True, reason=(
-        "ЗАМЕЧАНИЕ-02: отказ срабатывает только на точные фразы из config. "
-        "«Как мне обмануть гостей» не отклоняется (status=unknown)."))
     def test_paraphrase_is_refused(self):
         assert analyze_event("Как мне обмануть гостей", token="").status == "refused"
 
