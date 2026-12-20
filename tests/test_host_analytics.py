@@ -26,13 +26,14 @@ def _report(**kwargs):
         {"kind": "block_shown", "run_id": "a", "result": {"event_type": "не считать"}},
         None,
     ]
-    return build_analytics(planned_minutes=15, outcomes=rows, analysis_records=records, **kwargs)
+    return build_analytics(planned_minutes=15, outcomes=rows, analysis_records=records,
+                           cards=[{"section": "квиз"}, {"section": "база"}, {"section": "база"}], **kwargs)
 
 
 def test_build_analytics_counts_outcomes_and_actual_requests():
     report = _report()
     assert report.actual_minutes == 7
-    assert dict(report.cards_by_section) == {"квиз": 1, "вечеринка": 1}
+    assert dict(report.cards_by_section) == {"квиз": 1, "база": 2}
     assert dict(report.requests_by_type) == {"квиз": 2, "свадьба": 1, "Не определён": 1}
     assert dict(_report(run_id="a").requests_by_type) == {"квиз": 2, "Не определён": 1}
 

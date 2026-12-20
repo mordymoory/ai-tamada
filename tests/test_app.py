@@ -81,3 +81,32 @@ def test_host_confirms_replaces_skips_and_finishes(tmp_path, monkeypatch):
     click("Заново")
     assert shown[-1] == first
     assert app.metric[1].value == "0 мин."
+
+
+def test_report_counts_only_analysis_in_current_streamlit_session(monkeypatch):
+    import presenter_run
+
+    monkeypatch.setenv("GIGACHAT_TOKEN", "")
+    monkeypatch.setattr(event_reporting, "log_analysis", lambda *a, **k: None)
+    monkeypatch.setattr(event_reporting, "log_block_shown", lambda *a, **k: None)
+    monkeypatch.setattr(event_reporting, "log_host_action", lambda *a, **k: None)
+    first = AppTest.from_file(str(ROOT / "app.py"), default_timeout=10).run()
+    second = AppTest.from_file(str(ROOT / "app.py"), default_timeout=10).run()
+
+    def submit(app, text):
+        app.text_area[0].set_value(text)
+        app.button[0].click().run()
+        assert not app.exception
+
+    submit(first, "Неизвестный ввод.")
+    submit(first, "Как обмануть гостей?")
+    submit(second, "Свадьба на 60 минут.")
+    submit(first, "День рождения на 20 минут.")
+    first.button(key="presenter_start").click().run()
+    session = first.session_state["presenter_run"]
+    assert presenter_run.replace(session)  # «Не хотят» не считается отказом на запрос.
+    while session["remaining"]:
+        assert presenter_run.advance(session)
+    report = presenter_run.build_report(session)
+    assert (report.unknown, report.refused) == (1, 1)
+    assert dict(report.requests_by_type) == {"Не определён": 2, "день рождения": 1}
