@@ -51,7 +51,7 @@ def test_console_preview_and_host_match_streamlit(tmp_path, monkeypatch, capsys)
     shown = []
     monkeypatch.setattr(event_reporting, "log_block_shown",
                         lambda card, order, **k: shown.append((card, order)))
-    app_path = Path(__file__).resolve().parents[1] / "app.py"
+    app_path = Path(__file__).resolve().parents[1] / "main.py"
     app = AppTest.from_file(str(app_path), default_timeout=10).run()
     app.text_area[0].set_value(description)
 

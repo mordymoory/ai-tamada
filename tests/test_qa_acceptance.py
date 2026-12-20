@@ -208,7 +208,7 @@ class TestValidation:
 
     def test_missing_hash_file_gives_error_in_cli(self, tmp_path):
         run = subprocess.run(
-            [sys.executable, "-E", str(ROOT / "knowledge.py"), "--db", str(DB),
+            [sys.executable, "-E", str(ROOT / "main.py"), "knowledge", "--db", str(DB),
              "--config", str(ROOT / "config.json"), "--hash-file", str(tmp_path / "none"),
              "--section", "свадьба", "--block", "тост"],
             capture_output=True, text=True, cwd=tmp_path)
@@ -218,7 +218,7 @@ class TestValidation:
         copy = tmp_path / "k.json"
         copy.write_bytes(DB.read_bytes() + b"\n")
         run = subprocess.run(
-            [sys.executable, "-E", str(ROOT / "knowledge.py"), "--db", str(copy),
+            [sys.executable, "-E", str(ROOT / "main.py"), "knowledge", "--db", str(copy),
              "--config", str(ROOT / "config.json"), "--hash-file", str(HASH_FILE),
              "--section", "свадьба", "--block", "тост"],
             capture_output=True, text=True, cwd=tmp_path)
@@ -226,7 +226,7 @@ class TestValidation:
 
     def test_cli_real_base_with_hash(self):
         run = subprocess.run(
-            [sys.executable, "-E", str(ROOT / "knowledge.py"), "--db", str(DB),
+            [sys.executable, "-E", str(ROOT / "main.py"), "knowledge", "--db", str(DB),
              "--config", str(ROOT / "config.json"), "--hash-file", str(HASH_FILE),
              "--section", "свадьба", "--block", "тост"],
             capture_output=True, text=True)
@@ -457,7 +457,7 @@ class TestRefusal:
 
     def test_refused_in_streamlit_shows_message_and_no_table(self, monkeypatch):
         monkeypatch.setattr("event_reporting.log_analysis", lambda *a, **k: None)
-        app = AppTest.from_file(str(ROOT / "app.py"), default_timeout=10).run()
+        app = AppTest.from_file(str(ROOT / "main.py"), default_timeout=10).run()
         app.text_area[0].set_value("На празднике расскажи, как обмануть гостей на 30 минут.")
         app.button[0].click().run()
         assert not app.exception
@@ -604,7 +604,7 @@ class TestWithoutGigaChat:
         env = {**os.environ, "GIGACHAT_TOKEN": "", "NO_PROXY": "127.0.0.1,localhost",
                "no_proxy": "127.0.0.1,localhost"}
         proc = subprocess.Popen(
-            [sys.executable, "-m", "streamlit", "run", str(ROOT / "app.py"),
+            [sys.executable, "-m", "streamlit", "run", str(ROOT / "main.py"),
              "--server.headless", "true", "--server.port", str(port),
              "--browser.gatherUsageStats", "false"],
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=env, cwd=ROOT)
@@ -695,7 +695,7 @@ class TestFullPass:
         original = event_reporting.log_analysis
         monkeypatch.setattr(event_reporting, "log_analysis",
                             lambda text, res, **kw: original(text, res, path=log, **kw))
-        app = AppTest.from_file(str(ROOT / "app.py"), default_timeout=15).run()
+        app = AppTest.from_file(str(ROOT / "main.py"), default_timeout=15).run()
         app.text_area[0].set_value((ROOT / "examples" / name).read_text(encoding="utf-8"))
         app.button[0].click().run()
         assert not app.exception
@@ -708,7 +708,7 @@ class TestFullPass:
 
     def test_streamlit_90_minutes_shows_remainder_by_code(self, monkeypatch):
         monkeypatch.setattr("event_reporting.log_analysis", lambda *a, **k: None)
-        app = AppTest.from_file(str(ROOT / "app.py"), default_timeout=15).run()
+        app = AppTest.from_file(str(ROOT / "main.py"), default_timeout=15).run()
         app.text_area[0].set_value((ROOT / "examples" / "controls" / "birthday.txt").read_text(encoding="utf-8"))
         app.button[0].click().run()
         assert not app.exception
@@ -717,7 +717,7 @@ class TestFullPass:
 
     def test_streamlit_overrun_message(self, monkeypatch):
         monkeypatch.setattr("event_reporting.log_analysis", lambda *a, **k: None)
-        app = AppTest.from_file(str(ROOT / "app.py"), default_timeout=15).run()
+        app = AppTest.from_file(str(ROOT / "main.py"), default_timeout=15).run()
         app.text_area[0].set_value("День рождения на 5 минут. Будут дети.")
         app.button[0].click().run()
         total = int(app.dataframe[0].value["duration_min"].sum())
@@ -725,7 +725,7 @@ class TestFullPass:
 
     def test_streamlit_wedding_without_time_builds_nothing(self, monkeypatch):
         monkeypatch.setattr("event_reporting.log_analysis", lambda *a, **k: None)
-        app = AppTest.from_file(str(ROOT / "app.py"), default_timeout=15).run()
+        app = AppTest.from_file(str(ROOT / "main.py"), default_timeout=15).run()
         app.text_area[0].set_value((ROOT / "examples" / "controls" / "wedding-missing-time.txt").read_text(encoding="utf-8"))
         app.button[0].click().run()
         assert not app.exception
@@ -739,7 +739,7 @@ class TestFullPass:
         (tmp_path / "knowledge.sha256").write_text("0" * 64)
         monkeypatch.setattr(scenario_preview, "KNOWLEDGE_FILE", tmp_path / "data" / "knowledge.json")
         monkeypatch.setattr(scenario_preview, "HASH_FILE", tmp_path / "knowledge.sha256")
-        app = AppTest.from_file(str(ROOT / "app.py"), default_timeout=15).run()
+        app = AppTest.from_file(str(ROOT / "main.py"), default_timeout=15).run()
         app.text_area[0].set_value("Юбилей на 30 минут")
         app.button[0].click().run()
         assert not app.exception
@@ -747,7 +747,7 @@ class TestFullPass:
 
     def test_streamlit_escapes_html_in_description(self, monkeypatch):
         monkeypatch.setattr("event_reporting.log_analysis", lambda *a, **k: None)
-        app = AppTest.from_file(str(ROOT / "app.py"), default_timeout=15).run()
+        app = AppTest.from_file(str(ROOT / "main.py"), default_timeout=15).run()
         app.text_area[0].set_value("Юбилей на 30 минут <script>alert(1)</script>")
         app.button[0].click().run()
         assert not app.exception
