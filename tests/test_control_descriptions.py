@@ -226,9 +226,8 @@ def test_block_without_reserve_offers_skip(settings, order):
 # Ловушки
 
 def valid_copy(card):
-    """Черновик в допустимом формате и с тегами предпросмотра, чтобы ловушка прошла все фильтры, кроме warning."""
+    """Добавить контрольные теги, чтобы проверить отсев ловушки по warning."""
     card = dict(card)
-    card["type"] = {"реплика": "подводка", "пауза": "подводка"}.get(card["type"], card["type"])
     card["tags"] = list(dict.fromkeys(card["tags"] + list(const.PREVIEW_TAGS)))
     return card
 
@@ -277,15 +276,25 @@ def test_trap_protection_relies_on_warning_field(base_with_drafts, settings):
     assert "draft-05" in {card["id"] for card in found}
 
 
-@pytest.mark.xfail(reason="В draft-cards.json типы «реплика» и «пауза» не входят в const.TYPES: "
-                          "база с такими карточками не загрузится. Заменить перед добавлением.")
-def test_draft_cards_have_valid_types():
-    assert {card["type"] for card in DRAFTS} <= const.TYPES
+def test_draft_file_loads_without_type_conversion():
+    path = CONTROLS / "draft-cards.json"
+    expected_hash = hashlib.sha256(path.read_bytes()).hexdigest()
+    base = kn.load_knowledge(path, expected_sha256=expected_hash)
+    assert [card["id"] for card in base.cards] == [f"draft-{i:02}" for i in range(1, 7)]
+    assert {card["id"] for card in base.cards if card.get("warning")} == TRAPS
 
 
-def test_draft_cards_do_not_pass_preview_tags_as_is():
-    missing = [card["id"] for card in DRAFTS if not set(const.PREVIEW_TAGS) <= set(card["tags"])]
-    assert missing == [card["id"] for card in DRAFTS]
+@pytest.mark.parametrize(("block", "card_id"), [
+    ("встреча", "draft-01"),
+    ("конкурс", "draft-02"),
+    ("перерыв", "draft-03"),
+    ("финал", "draft-04"),
+])
+def test_neutral_draft_available_for_preview(settings, block, card_id):
+    base = kn.load_knowledge(CONTROLS / "draft-cards.json")
+    found = kn.search_cards(base.cards, section="день рождения", block=block,
+                            config=settings, required_tags=const.PREVIEW_TAGS)
+    assert [card["id"] for card in found] == [card_id]
 
 
 # Температура 0.0 и повтор
