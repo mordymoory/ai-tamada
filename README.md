@@ -16,7 +16,7 @@ python -m venv .venv
 
 ```bash
 python -m pip install -r requirements.txt
-python -m streamlit run app.py --server.address 127.0.0.1
+python -m streamlit run main.py --server.address 127.0.0.1
 ```
 
 Откройте [127.0.0.1:8501](http://127.0.0.1:8501) или адрес из терминала, если порт занят. Для остановки нажмите Ctrl+C.
@@ -52,7 +52,8 @@ python -m streamlit run app.py --server.address 127.0.0.1
 
 | Компонент | Задача |
 | --- | --- |
-| [app.py](app.py) | Streamlit принимает описание, вызывает функции Python и показывает результат. |
+| [main.py](main.py) | Единая точка входа: запускает сайт, консоль или проверку базы. |
+| [app.py](app.py) | Интерфейс Streamlit: принимает описание, вызывает функции Python и показывает результат. |
 | [tamada.py](tamada.py) | Консольная проверка разбора из текстового файла UTF-8. |
 | [event_analysis.py](event_analysis.py) | Проверяет запреты, извлекает минуты из запроса, определяет тип праздника и ограничения. Возвращает `EventAnalysis`. |
 | [knowledge.py](knowledge.py) | Сверяет [SHA-256](knowledge.sha256) с [базой](data/knowledge.json), проверяет структуру и уникальность идентификаторов, отбирает до трёх карточек на блок. |
@@ -73,9 +74,9 @@ python -m streamlit run app.py --server.address 127.0.0.1
 
 ```bash
 python -m pytest -q
-python tamada.py --event examples/test_event_1.txt
-python tamada.py --event examples/test_event_1.txt --host
-python knowledge.py --hash-file knowledge.sha256 --section "день рождения" --block конкурс --query "цепочка подарков"
+python main.py --event examples/test_event_1.txt
+python main.py --event examples/test_event_1.txt --host
+python main.py knowledge --hash-file knowledge.sha256 --section "день рождения" --block конкурс --query "цепочка подарков"
 ```
 
 Без `--host` консоль печатает предварительный план с теми же карточками и минутами,

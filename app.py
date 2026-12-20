@@ -257,7 +257,3 @@ def main():
             st.text(const.CONSTRAINTS_LABEL + const.CONSTRAINT_SEPARATOR.join(result.constraints))
         show_preview(session["rows"], session["missing"], session["extras"], result.duration_min)
         st.button("Подтвердить сценарий", key=const.START_KEY, on_click=start_scenario, type="primary")
-
-
-if __name__ == const.MAIN_MODULE:
-    main()

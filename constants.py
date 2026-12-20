@@ -125,7 +125,6 @@ EVENT_FORM = "event_form"
 PRIMARY_BUTTON = "primary"
 CONSTRAINT_SEPARATOR = "; "
 EXIT_SUCCESS = 0
-MAIN_MODULE = "__main__"
 
 # Настройки
 # Где используется: config.py

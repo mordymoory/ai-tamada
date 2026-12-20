@@ -204,7 +204,3 @@ def main(argv=None):
         duration = f"{minutes} мин" if isinstance(minutes, int) else minutes
         print(f"{card['id']} | {card['section']} | {card['title']} | {duration}")
     return const.EXIT_SUCCESS
-
-
-if __name__ == const.MAIN_MODULE:
-    raise SystemExit(main())
