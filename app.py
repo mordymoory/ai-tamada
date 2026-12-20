@@ -65,7 +65,6 @@ def show_timeline(rows):
 
 
 def show_preview(rows, missing, extras, planned):
-    st.header(msg.PREVIEW_TITLE)
     table = pd.DataFrame.from_records(rows, columns=tuple(const.PREVIEW_COLUMNS))
     total = presenter.scenario_minutes(rows)
     st.markdown(
@@ -227,17 +226,19 @@ def main():
     st.set_page_config(page_title=const.APP_TITLE, layout="wide")
     show_opening()
     st.markdown('<div id="create"></div>', unsafe_allow_html=True)
-    st.header("Опишите праздник")
-    with st.form(const.EVENT_FORM):
-        event = st.text_area(
-            msg.EVENT_LABEL,
-            placeholder=msg.EVENT_EXAMPLE,
-            help=msg.EVENT_HELP,
-        )
-        submitted = st.form_submit_button(msg.SUBMIT_BUTTON, type=const.PRIMARY_BUTTON)
-    if submitted:
-        st.session_state.pop(const.RUN_STATE, None)
-        prepare_scenario(event)
+    with st.container(key="event_workbench"):
+        st.markdown('<p class="workbench-index">01 / ОПИСАНИЕ</p>', unsafe_allow_html=True)
+        st.header("Опишите праздник")
+        with st.form(const.EVENT_FORM):
+            event = st.text_area(
+                msg.EVENT_LABEL,
+                placeholder=msg.EVENT_EXAMPLE,
+                help=msg.EVENT_HELP,
+            )
+            submitted = st.form_submit_button(msg.SUBMIT_BUTTON, type=const.PRIMARY_BUTTON)
+        if submitted:
+            st.session_state.pop(const.RUN_STATE, None)
+            prepare_scenario(event)
 
     session = st.session_state.get(const.RUN_STATE)
     if session is None:
@@ -246,13 +247,16 @@ def main():
         show_host(session)
         return
 
-    result = session["result"]
-    st.caption("Разбор через GigaChat" if result.source == "base" else "Локальный разбор по ключевым словам")
-    st.write(msg.EVENT_HEADING.format(result.event_type))
-    if result.constraints:
-        st.text(const.CONSTRAINTS_LABEL + const.CONSTRAINT_SEPARATOR.join(result.constraints))
-    show_preview(session["rows"], session["missing"], session["extras"], result.duration_min)
-    st.button("Подтвердить сценарий", key=const.START_KEY, on_click=start_scenario, type="primary")
+    with st.container(key="scenario_workbench"):
+        st.markdown('<p class="workbench-index">02 / СЦЕНАРИЙ</p>', unsafe_allow_html=True)
+        st.header(msg.PREVIEW_TITLE)
+        result = session["result"]
+        st.caption("Разбор через GigaChat" if result.source == "base" else "Локальный разбор по ключевым словам")
+        st.write(msg.EVENT_HEADING.format(result.event_type))
+        if result.constraints:
+            st.text(const.CONSTRAINTS_LABEL + const.CONSTRAINT_SEPARATOR.join(result.constraints))
+        show_preview(session["rows"], session["missing"], session["extras"], result.duration_min)
+        st.button("Подтвердить сценарий", key=const.START_KEY, on_click=start_scenario, type="primary")
 
 
 if __name__ == const.MAIN_MODULE:
